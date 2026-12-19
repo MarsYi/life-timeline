@@ -11,7 +11,7 @@ import {
 import { categoryApi, timelineApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { Category, EventItem, EventStatus, TimelineItem } from '../types'
-import { STATUS_META, daysSince, daysText, repeatShort, statusClass, weekdayOf } from '../utils/format'
+import { STATUS_META, daysSince, daysText, statusClass, weekdayOf } from '../utils/format'
 import EventFormDrawer from '../components/EventFormDrawer.vue'
 import EventDetailDrawer from '../components/EventDetailDrawer.vue'
 import AppIcon from '../components/AppIcon.vue'
@@ -60,9 +60,7 @@ const heroTone = computed(() => {
 const stats = computed(() => {
   const active = items.value.filter((i) => !i.archived && i.status !== 'completed')
   const overdue = active.filter((i) => i.status === 'overdue').length
-  const soon = active.filter(
-    (i) => i.status !== 'overdue' && typeof i.days_until === 'number' && i.days_until >= 0 && i.days_until <= 7,
-  ).length
+  const soon = active.filter((i) => i.status === 'today' || i.status === 'upcoming').length
   const done = items.value.filter((i) => i.archived || i.status === 'completed').length
   return { overdue, soon, done }
 })
@@ -132,10 +130,6 @@ function eventDays(item: TimelineItem): string {
   return daysText(item as unknown as EventItem)
 }
 
-function eventRepeat(item: TimelineItem): string {
-  return repeatShort(item as unknown as EventItem)
-}
-
 function eventDaysSince(item: TimelineItem): number | null {
   return daysSince(item.last_completed_at)
 }
@@ -201,7 +195,7 @@ onMounted(async () => {
                   <span>{{ hero.lunar_label }}</span>
                 </template>
                 <span class="text-faint">/</span>
-                <span>{{ eventRepeat(hero) }}</span>
+                <span>{{ hero.repeat_label }}</span>
               </div>
               <p v-if="hero.note" class="mt-3 text-[13px] text-muted leading-relaxed line-clamp-2 max-w-[520px]">
                 {{ hero.note }}
@@ -221,7 +215,7 @@ onMounted(async () => {
                 <span class="lt-num text-[20px] leading-none" :class="stats.overdue ? 'text-danger' : 'text-faint'">{{ stats.overdue }}</span>
               </div>
               <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                <span class="text-[12px] text-muted">7 天内到期</span>
+                <span class="text-[12px] text-muted">即将到期</span>
                 <span class="lt-num text-[20px] leading-none" :class="stats.soon ? 'text-amber' : 'text-faint'">{{ stats.soon }}</span>
               </div>
               <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
@@ -351,7 +345,7 @@ onMounted(async () => {
                 <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-faint">
                   <span class="inline-flex items-center gap-1.5">
                     <AppIcon name="layers" :size="13" />
-                    {{ eventRepeat(item) }}
+                    {{ item.repeat_label }}
                   </span>
                   <span class="inline-flex items-center gap-1.5">
                     <AppIcon name="image" :size="13" />

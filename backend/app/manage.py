@@ -16,7 +16,8 @@ from sqlalchemy import delete
 
 from .db import SessionLocal, init_db
 from .models import IpBlacklist, Session as DbSession, User
-from .security import hash_password, unblacklist_ip
+from .security import hash_password
+from .services.login_guard import unblacklist_ip
 from .timeutil import now_local
 
 

@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.security import login_limiter  # noqa: E402
+from app.services.login_guard import login_guard  # noqa: E402
 from app.seed import seed_all  # noqa: E402
 
 CSRF = {"X-Requested-With": "life-timeline"}
@@ -32,7 +32,7 @@ def client():
         seed_all(db)
     finally:
         db.close()
-    login_limiter._failures.clear()
+    login_guard.clear()
     upload = _TMP / "uploads"
     if upload.exists():
         shutil.rmtree(upload)

@@ -76,6 +76,7 @@ export interface EventItem {
   repeat_unit: 'none' | 'day' | 'month' | 'year'
   repeat_interval: number
   repeat_mode: 'fixed_schedule' | 'after_completion'
+  repeat_label: string
   lead_days: number
   note: string
   archived: boolean
@@ -104,6 +105,7 @@ export interface TimelineItem {
   repeat_unit: 'none' | 'day' | 'month' | 'year'
   repeat_interval: number
   repeat_mode: 'fixed_schedule' | 'after_completion'
+  repeat_label: string
   lead_days: number
   note: string
   archived: boolean

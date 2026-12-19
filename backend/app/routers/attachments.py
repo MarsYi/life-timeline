@@ -11,9 +11,18 @@ from ..models import Event
 from ..schemas import TrashRestoreIn
 from ..security import get_current_user
 from ..services import attachment_service as svc
+from ..services import attachment_trash as trash
+from ..services.attachment_trash import AttachmentTrashError
 from ..services.thumbnails import image_disk_path
 
 router = APIRouter(tags=["attachments"], dependencies=[Depends(get_current_user)])
+
+
+def _call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except AttachmentTrashError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 def _serve_image(img, request: Request, variant: str) -> Response:
@@ -41,8 +50,7 @@ def add_attachments_api(event_id: str, files: list[UploadFile] = File(...), db: 
 
 @router.delete("/events/{event_id}/attachments/{attachment_id}")
 def delete_attachment_api(event_id: str, attachment_id: str, db: OrmSession = Depends(get_db)):
-    event, img = svc.get_event_attachment_or_404(db, event_id, attachment_id)
-    svc.delete_attachment(db, event, img)
+    _call(trash.trash_attachment, db, event_id, attachment_id)
     return {"ok": True, "trashed": True}
 
 
@@ -51,12 +59,12 @@ def delete_attachment_api(event_id: str, attachment_id: str, db: OrmSession = De
 
 @router.get("/attachments/trash")
 def list_trash_api(db: OrmSession = Depends(get_db)):
-    return svc.list_trash(db)
+    return trash.list_trash(db)
 
 
 @router.delete("/attachments/trash")
 def clear_trash_api(db: OrmSession = Depends(get_db)):
-    return {"ok": True, "purged": svc.purge_all_trash(db)}
+    return {"ok": True, "purged": trash.purge_all_trash(db)}
 
 
 @router.get("/attachments/trash/{attachment_id}")
@@ -66,13 +74,13 @@ def get_trash_image(
     variant: str = Query(default="original", pattern="^(thumb|original)$"),
     db: OrmSession = Depends(get_db),
 ):
-    img = svc.get_trashed_attachment_or_404(db, attachment_id)
+    img = _call(trash.get_trashed_attachment, db, attachment_id)
     return _serve_image(img, request, variant)
 
 
 @router.get("/attachments/trash/{attachment_id}/download")
 def download_trash_image(attachment_id: str, db: OrmSession = Depends(get_db)):
-    img = svc.get_trashed_attachment_or_404(db, attachment_id)
+    img = _call(trash.get_trashed_attachment, db, attachment_id)
     path = image_disk_path(img.file_path)
     filename = f"票据附件-{img.id[:8]}{path.suffix or Path(img.file_path).suffix}"
     return FileResponse(
@@ -85,16 +93,14 @@ def download_trash_image(attachment_id: str, db: OrmSession = Depends(get_db)):
 
 @router.post("/attachments/trash/{attachment_id}/restore")
 def restore_trash_api(attachment_id: str, body: TrashRestoreIn | None = None, db: OrmSession = Depends(get_db)):
-    img = svc.get_trashed_attachment_or_404(db, attachment_id)
     target_event_id = body.event_id if body else None
-    row, target = svc.restore_attachment(db, img, target_event_id)
+    row, target = _call(trash.restore_attachment, db, attachment_id, target_event_id)
     return {"attachment": svc.serialize_attachment(row), "event_id": target.id, "event_title": target.title}
 
 
 @router.delete("/attachments/trash/{attachment_id}")
 def purge_trash_api(attachment_id: str, db: OrmSession = Depends(get_db)):
-    img = svc.get_trashed_attachment_or_404(db, attachment_id)
-    svc.purge_attachment(db, img)
+    _call(trash.purge_attachment, db, attachment_id)
     return {"ok": True}
 
 

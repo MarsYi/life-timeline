@@ -14,7 +14,7 @@ import {
 import { attachmentApi, eventApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { EventItem } from '../types'
-import { STATUS_META, daysSince, daysText, eventSubtitle, fmtDateTime, repeatText, statusClass, todayStr } from '../utils/format'
+import { STATUS_META, daysSince, daysText, eventSubtitle, fmtDateTime, statusClass, todayStr } from '../utils/format'
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
 import AppIcon from './AppIcon.vue'
@@ -185,7 +185,7 @@ async function removeAttachment(attachmentId: string) {
                   {{ event.archived ? '已完成' : STATUS_META[event.status].label }}
                 </span>
               </div>
-              <div class="text-[12px] text-faint mt-1.5">{{ event.category_name }} · {{ repeatText(event) }}</div>
+              <div class="text-[12px] text-faint mt-1.5">{{ event.category_name }} · {{ event.repeat_label }}</div>
             </div>
             <div class="flex gap-1.5 shrink-0 flex-wrap justify-end">
               <n-button v-if="!event.archived" size="small" type="primary" @click="openComplete">
@@ -219,7 +219,7 @@ async function removeAttachment(attachmentId: string) {
             <div class="lt-soft-panel px-4 py-3.5">
               <div class="lt-eyebrow !text-[10px] mb-2">提醒与重复</div>
               <div class="text-[13px] text-ink">提前 {{ event.lead_days }} 天提醒</div>
-              <div class="text-[12px] text-faint mt-1.5">{{ repeatText(event) }}</div>
+              <div class="text-[12px] text-faint mt-1.5">{{ event.repeat_label }}</div>
             </div>
           </div>
 

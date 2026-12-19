@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from PIL import Image
 
-from app.security import login_limiter
+from app.services.login_guard import login_guard
 from app.timeutil import today_local
 
 CSRF = {"X-Requested-With": "life-timeline"}
@@ -24,7 +24,7 @@ def test_auth_csrf_and_rate_limit(client):
     assert r.status_code == 403
     r = client.get("/api/events")
     assert r.status_code == 401
-    login_limiter._failures.clear()
+    login_guard.clear()
     for i in range(4):
         r = client.post("/api/auth/login", json={"password": "wrong"}, headers=CSRF)
         assert r.status_code == 401
@@ -38,13 +38,13 @@ def test_auth_csrf_and_rate_limit(client):
     assert client.get("/").status_code == 403
     # 解封后恢复正常
     from app.db import SessionLocal
-    from app.security import unblacklist_ip
+    from app.services.login_guard import unblacklist_ip
     db = SessionLocal()
     try:
         assert unblacklist_ip(db, "testclient") is True
     finally:
         db.close()
-    login_limiter._failures.clear()
+    login_guard.clear()
     r = client.post("/api/auth/login", json={"password": "test-pass-123"}, headers=CSRF)
     assert r.status_code == 200
     assert "lt_session" in r.cookies or r.cookies.get("lt_session")
@@ -90,6 +90,7 @@ def test_event_lifecycle(auth_client):
     assert r.status_code == 201, r.text
     once = r.json()
     assert once["status"] == "overdue" and once["days_until"] == -2
+    assert once["repeat_label"] == "不重复"
     r = c.post(f"/api/events/{once['id']}/complete", json={"note": "已办好"}, headers=CSRF)
     assert r.status_code == 200, r.text
     done = r.json()
@@ -105,6 +106,7 @@ def test_event_lifecycle(auth_client):
     assert r.status_code == 201, r.text
     annual = r.json()
     assert annual["status"] == "upcoming"
+    assert annual["repeat_label"] == "每年（固定日期）"
     r = c.post(f"/api/events/{annual['id']}/complete", json={"done_on": due.isoformat()}, headers=CSRF)
     assert r.status_code == 200
     assert date.fromisoformat(r.json()["next_due_date"]) == date(due.year + 1, due.month, due.day)
@@ -133,6 +135,7 @@ def test_lunar_event_and_calendar(auth_client):
     assert r.status_code == 201, r.text
     ev = r.json()
     assert ev["lunar_label"] == "农历八月十五"
+    assert ev["repeat_label"] == "每年农历"
     first_due = date.fromisoformat(ev["next_due_date"])
     assert first_due >= today_local()
     r = c.post(f"/api/events/{ev['id']}/complete", json={"done_on": first_due.isoformat()}, headers=CSRF)
@@ -164,7 +167,11 @@ def test_timeline_search_and_attachments(auth_client):
     data = c.get("/api/timeline?q=车险&page=1&page_size=20").json()
     assert data["total"] == 1 and data["items"][0]["id"] == ev["id"]
     assert data["items"][0]["attachment_count"] == 1
+    assert data["items"][0]["repeat_label"] == "不重复"
     assert data["items"][0]["cover_thumb_url"] == att["thumb_url"]
+    # /events 与 /timeline 使用同一套搜索字段（含分类名）
+    events_search = c.get("/api/events?q=证件").json()
+    assert any(e["id"] == ev["id"] for e in events_search["items"])
     detail = c.get(f"/api/events/{ev['id']}").json()
     assert detail["attachment_count"] == 1 and detail["attachments"][0]["id"] == att["id"]
 
@@ -256,7 +263,7 @@ def test_trash_cap_purge_and_sweep(auth_client, monkeypatch):
     from app.config import settings
     from app.db import SessionLocal
     from app.models import Event, EventAttachment
-    from app.services.attachment_service import sweep_attachments
+    from app.services.attachment_trash import sweep_attachments
     from app.timeutil import now_local
 
     ev = c.post("/api/events", json={"title": "票据事件", "category_id": DOC, "next_due_date": today.isoformat(), "repeat_unit": "none"}, headers=CSRF).json()

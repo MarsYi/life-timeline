@@ -10,7 +10,7 @@ from ..config import settings
 from ..db import SessionLocal
 from ..seed import get_setting
 from ..timeutil import TZ, now_local
-from .attachment_service import sweep_attachments
+from .attachment_trash import sweep_attachments
 from .digest import send_daily_digest
 from .holiday_sync import sync_holidays
 

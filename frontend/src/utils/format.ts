@@ -50,27 +50,6 @@ export function daysText(ev: Pick<EventItem, 'status' | 'days_until'>): string {
   return `逾期 ${Math.abs(ev.days_until)} 天`
 }
 
-export function repeatText(ev: Pick<EventItem, 'repeat_unit' | 'repeat_interval' | 'repeat_mode' | 'calendar_type'>): string {
-  if (ev.repeat_unit === 'none') return '不重复'
-  const unitLabel = { day: '天', month: '个月', year: '年' }[ev.repeat_unit] || ev.repeat_unit
-  const interval = ev.repeat_interval || 1
-  const base = interval === 1 ? `每${unitLabel === '个月' ? '月' : unitLabel === '年' ? '年' : '天'}` : `每 ${interval} ${unitLabel}`
-  if (ev.calendar_type === 'lunar' && ev.repeat_unit === 'year') return `${base}（农历，固定日期）`
-  if (ev.repeat_mode === 'after_completion') return `${base}（完成后推进）`
-  if (ev.repeat_unit === 'year') return `${base}（固定日期）`
-  return `${base}（固定日期推进）`
-}
-
-export function repeatShort(ev: Pick<EventItem, 'repeat_unit' | 'repeat_interval' | 'repeat_mode' | 'calendar_type'>): string {
-  if (ev.repeat_unit === 'none') return '一次性'
-  const unitLabel = { day: '天', month: '月', year: '年' }[ev.repeat_unit] || ev.repeat_unit
-  const interval = ev.repeat_interval || 1
-  const head = interval === 1 ? `每年` : `每${interval}${unitLabel}`
-  const base = ev.repeat_unit === 'day' ? (interval === 1 ? '每天' : `每${interval}天`) : ev.repeat_unit === 'month' ? (interval === 1 ? '每月' : `每${interval}个月`) : head
-  if (ev.calendar_type === 'lunar') return `${base}农历`
-  return ev.repeat_mode === 'after_completion' ? `${base}·完成后推进` : `${base}·固定日期`
-}
-
 export function eventSubtitle(ev: Pick<EventItem, 'calendar_type' | 'lunar_label' | 'next_due_date'>): string {
   if (ev.calendar_type === 'lunar' && ev.lunar_label) return `${ev.lunar_label} · 公历 ${ev.next_due_date}`
   return `公历 ${ev.next_due_date}`

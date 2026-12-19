@@ -20,7 +20,7 @@ from .routers import (
     timeline,
 )
 from .seed import seed_all
-from .security import get_client_ip, is_ip_blacklisted, is_loopback_ip
+from .services.login_guard import login_guard
 from .services.scheduler import start_scheduler, stop_scheduler
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -74,16 +74,11 @@ app = FastAPI(
 
 @app.middleware("http")
 async def ip_guard_and_security_headers(request: Request, call_next):
-    client_ip = get_client_ip(request)
-    if not is_loopback_ip(client_ip):
-        db = SessionLocal()
-        try:
-            if is_ip_blacklisted(db, client_ip):
-                return JSONResponse(status_code=403, content={"detail": "该 IP 已被禁止访问，请联系管理员解封"})
-        except Exception:  # noqa: BLE001
-            logger.exception("IP 黑名单检查失败")
-        finally:
-            db.close()
+    try:
+        if login_guard.is_request_blocked(request):
+            return JSONResponse(status_code=403, content={"detail": "该 IP 已被禁止访问，请联系管理员解封"})
+    except Exception:  # noqa: BLE001
+        logger.exception("IP 黑名单检查失败")
     response = await call_next(request)
     for key, value in SECURITY_HEADERS.items():
         response.headers.setdefault(key, value)

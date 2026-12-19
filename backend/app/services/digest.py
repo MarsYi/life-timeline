@@ -9,6 +9,7 @@ from ..config import settings
 from ..models import Event, Holiday, NotificationLog
 from ..seed import get_setting, set_setting
 from ..timeutil import now_local, today_local
+from .event_rules import project_event
 from .feishu import build_card, send_webhook
 
 
@@ -59,7 +60,8 @@ def collect_digest(db: OrmSession, today: date | None = None) -> dict:
     due_today: list[dict] = []
     upcoming: list[dict] = []
     for ev in events:
-        days = (ev.next_due_date - today).days
+        due = project_event(ev, today)
+        days = due.days_until if due.days_until is not None else 0
         item = {
             "id": ev.id,
             "title": ev.title,
@@ -68,12 +70,12 @@ def collect_digest(db: OrmSession, today: date | None = None) -> dict:
             "days": days,
             "lead_days": ev.lead_days,
         }
-        if days < 0:
+        if due.bucket == "overdue":
             item["overdue_days"] = -days
             overdue.append(item)
-        elif days == 0:
+        elif due.bucket == "today":
             due_today.append(item)
-        elif days <= int(ev.lead_days or 0):
+        elif due.bucket == "upcoming":
             upcoming.append(item)
     try:
         remind_days = int(get_setting(db, "holiday_remind_days", "7") or 7)

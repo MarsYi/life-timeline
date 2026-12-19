@@ -3,8 +3,6 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import secrets
-import threading
-import time
 import uuid
 from datetime import timedelta
 from functools import lru_cache
@@ -16,7 +14,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 from .config import settings
 from .db import get_db
-from .models import IpBlacklist, Session as DbSession, User
+from .models import Session as DbSession, User
 from .timeutil import now_local
 
 SESSION_COOKIE = "lt_session"
@@ -92,38 +90,6 @@ def is_loopback_ip(ip: str) -> bool:
     return bool(addr and addr.is_loopback)
 
 
-def is_ip_blacklisted(db: OrmSession, ip: str) -> bool:
-    if not ip or is_loopback_ip(ip):
-        return False
-    row = db.get(IpBlacklist, ip)
-    if not row:
-        return False
-    if row.expires_at and row.expires_at <= now_local():
-        db.delete(row)
-        db.commit()
-        return False
-    return True
-
-
-def blacklist_ip(db: OrmSession, ip: str, reason: str = "") -> None:
-    """将 IP 永久加入黑名单；回环地址永不封禁（避免破坏容器健康检查/本机开发）。"""
-    if not ip or is_loopback_ip(ip) or ip == "unknown":
-        return
-    if db.get(IpBlacklist, ip):
-        return
-    db.add(IpBlacklist(ip=ip, reason=reason[:191], created_at=now_local(), expires_at=None))
-    db.commit()
-
-
-def unblacklist_ip(db: OrmSession, ip: str) -> bool:
-    row = db.get(IpBlacklist, ip)
-    if not row:
-        return False
-    db.delete(row)
-    db.commit()
-    return True
-
-
 def create_session(db: OrmSession, user: User, request: Request) -> tuple[str, DbSession]:
     token = secrets.token_urlsafe(32)
     now = now_local()
@@ -168,53 +134,6 @@ def get_current_user(request: Request, db: OrmSession = Depends(get_db)) -> User
     return user
 
 
-def delete_session_by_token(db: OrmSession, token: str | None) -> None:
-    if not token:
-        return
-    db.execute(delete(DbSession).where(DbSession.token_hash == hash_token(token)))
-    db.commit()
-
-
 def purge_expired_sessions(db: OrmSession) -> None:
     db.execute(delete(DbSession).where(DbSession.expires_at < now_local()))
     db.commit()
-
-
-class LoginLimiter:
-    """进程内登录失败限速（单 worker）。"""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._failures: dict[str, list[float]] = {}
-
-    def _prune(self, key: str, now: float) -> list[float]:
-        window = settings.login_window_seconds
-        items = [t for t in self._failures.get(key, []) if now - t < window]
-        if items:
-            self._failures[key] = items
-        else:
-            self._failures.pop(key, None)
-        return items
-
-    def retry_after(self, key: str) -> int:
-        now = time.time()
-        with self._lock:
-            items = self._prune(key, now)
-            if len(items) < settings.login_max_failures:
-                return 0
-            oldest = items[0]
-            return max(1, int(settings.login_window_seconds - (now - oldest)))
-
-    def record_failure(self, key: str) -> None:
-        now = time.time()
-        with self._lock:
-            items = self._prune(key, now)
-            items.append(now)
-            self._failures[key] = items
-
-    def reset(self, key: str) -> None:
-        with self._lock:
-            self._failures.pop(key, None)
-
-
-login_limiter = LoginLimiter()
