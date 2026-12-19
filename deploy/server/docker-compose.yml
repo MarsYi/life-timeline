@@ -1,0 +1,67 @@
+# 人生时间线 · 服务器一键部署（应用 + MySQL 5.7 一起启动）
+#
+# 用法：
+#   1. cp .env.example .env   然后修改 .env 里的密码（APP_PASSWORD / MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD）
+#   2. docker compose pull && docker compose up -d
+#   3. 浏览器打开 http://<服务器IP>:9080
+#
+# 说明：
+# - 应用镜像来自 GHCR（公开包，无需登录）：ghcr.io/marsyi/life-timeline:latest
+# - MySQL 5.7 官方镜像仅提供 linux/amd64，ARM 架构服务器请改用 external-mysql 方案并自备 MySQL
+# - 应用首次启动会自动建表；数据卷 life-mysql-data 存数据库，life-uploads 存票据图片，升级/迁移时都要保留
+
+services:
+  mysql:
+    image: mysql:5.7
+    container_name: ${MYSQL_CONTAINER_NAME:-life-mysql}
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-life_timeline}
+      MYSQL_USER: ${MYSQL_USER:-life_timeline}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?请在 .env 中设置 MYSQL_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - life-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  app:
+    image: ${APP_IMAGE:-ghcr.io/marsyi/life-timeline:latest}
+    container_name: ${CONTAINER_NAME:-life-timeline}
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      UPLOAD_DIR: /data/uploads
+      STATIC_DIR: /app/static
+      # 应用在同一个网络里直接连 mysql 服务，不需要走宿主机端口
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+    ports:
+      - "${APP_PORT:-9080}:9080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - life-uploads:/data/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9080/api/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  life-mysql-data:
+  life-uploads:

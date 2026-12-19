@@ -61,11 +61,9 @@ docker compose up -d
 docker compose logs -f app
 ```
 
-镜像由 GitHub Actions 在推送到 `main` 时自动构建并推送到 `ghcr.io/marsyi/life-timeline`（标签 `latest` 与 `sha-<短哈希>`）。仓库是私有的，首次创建的镜像包默认也是私有的：需要到 GitHub 仓库的 **Packages → life-timeline → Settings** 把可见性改为 Public，或在 NAS 上登录一次 GHCR：
+镜像由 GitHub Actions 在推送到 `main` 时自动构建并推送到 `ghcr.io/marsyi/life-timeline`（标签 `latest` 与 `sha-<短哈希>`）。该包已设为 **Public**，直接 `docker compose pull` 即可，无需 `docker login ghcr.io`；如需回滚，把 `.env` 的 `APP_IMAGE` 改成目标 `sha-` 标签再 `docker compose up -d`。
 
-```bash
-docker login ghcr.io -u MarsYi   # 密码使用勾选 read:packages 的 PAT
-```
+> 想连 MySQL 一起启动、或想直接拷贝一套文件到服务器？见 [`deploy/server/`](deploy/server/)：里面有一键版 `docker-compose.yml`（应用 + MySQL 5.7）、`docker-compose.external-mysql.yml`（仅应用，连你已有的 MySQL）和对应的 `.env.example`。
 
 ### 方式二：本地从源码构建
 
