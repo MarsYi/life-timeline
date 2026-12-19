@@ -15,6 +15,7 @@ const password = ref('')
 const loading = ref(false)
 
 async function submit() {
+  if (loading.value) return
   if (!password.value) {
     message.warning('请输入密码')
     return
@@ -89,10 +90,9 @@ async function submit() {
               placeholder="请输入密码"
               size="large"
               autocomplete="current-password" autofocus
-              @keyup.enter="submit"
             />
           </div>
-          <n-button type="primary" size="large" block :loading="loading" attr-type="submit" @click="submit">
+          <n-button type="primary" size="large" block :loading="loading" attr-type="submit">
             进入时间线
           </n-button>
         </form>
