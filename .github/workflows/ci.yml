@@ -1,0 +1,148 @@
+name: CI
+
+# 主用途是 Pull Request 门禁与 main 分支验证：测试 + 前端构建 + 镜像构建冒烟。
+# 另留 workflow_dispatch，方便在 Actions 页面手动跑一次验证流水线。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/**"
+  workflow_dispatch:
+
+# 同一 PR / 分支的新提交取消上一次未跑完的任务，避免排队浪费。
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "20"
+
+jobs:
+  # 1. 后端测试：pytest 使用临时 SQLite，不依赖外部 MySQL
+  backend:
+    name: 后端测试
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: 安装依赖
+        run: pip install -r requirements-dev.txt
+
+      - name: 运行 pytest
+        run: python -m pytest -q -p no:cacheprovider
+
+  # 2. 前端：类型检查 + 生产构建
+  frontend:
+    name: 前端构建
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 类型检查并构建
+        run: npm run build
+
+  # 3. 镜像构建 + 冒烟启动：确认 Dockerfile 多阶段构建完整、容器可启动并提供页面与接口
+  docker:
+    name: 镜像构建与冒烟
+    runs-on: ubuntu-24.04
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: 构建镜像
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: life-timeline:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 启动容器（SQLite，不依赖外部 MySQL）
+        run: |
+          docker run -d --name lt-smoke \
+            -p 9080:9080 \
+            -e DATABASE_URL="sqlite:////tmp/ci.db" \
+            -e APP_USERNAME="admin" \
+            -e APP_PASSWORD="CiSmokePass123" \
+            -e SCHEDULER_ENABLED="0" \
+            -e UPLOAD_DIR="/tmp/ci-uploads" \
+            life-timeline:ci
+
+      - name: 等待就绪并探活
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9080/api/health > /tmp/health.json; then
+              echo "健康检查通过：$(cat /tmp/health.json)"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "::error::容器 30 次重试后仍未就绪"
+              docker logs lt-smoke
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: 校验首页与登录态
+        run: |
+          curl -fsS -o /dev/null -w "GET /                -> %{http_code}\n" http://127.0.0.1:9080/
+          code=$(curl -s -c /tmp/ci-cookie.txt -o /tmp/login.json -w '%{http_code}' \
+            -X POST http://127.0.0.1:9080/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -H 'X-Requested-With: life-timeline' \
+            -d '{"username":"admin","password":"CiSmokePass123"}')
+          echo "POST /api/auth/login -> $code"
+          cat /tmp/login.json; echo
+          if [ "$code" != "200" ]; then
+            echo "::error::登录失败"
+            exit 1
+          fi
+          me=$(curl -s -b /tmp/ci-cookie.txt -o /tmp/me.json -w '%{http_code}' \
+            http://127.0.0.1:9080/api/auth/me)
+          echo "GET  /api/auth/me    -> $me"
+          cat /tmp/me.json; echo
+          if [ "$me" != "200" ]; then
+            echo "::error::带 Cookie 访问 /api/auth/me 失败"
+            exit 1
+          fi
+
+      - name: 失败时输出容器日志
+        if: failure()
+        run: docker logs --tail 200 lt-smoke
+
+      - name: 清理
+        if: always()
+        run: docker rm -f lt-smoke || true
