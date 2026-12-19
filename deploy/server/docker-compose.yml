@@ -6,7 +6,8 @@
 #   3. 浏览器打开 http://<服务器IP>:9080
 #
 # 说明：
-# - 应用镜像来自 GHCR（公开包，无需登录）：ghcr.io/marsyi/life-timeline:latest
+# - 应用镜像来自 GHCR（私有包）：首次在服务器拉取前先执行 docker login ghcr.io -u MarsYi（密码为含 read:packages 的 PAT）
+#   镜像：ghcr.io/marsyi/life-timeline:latest
 # - MySQL 5.7 官方镜像仅提供 linux/amd64，ARM 架构服务器请改用 external-mysql 方案并自备 MySQL
 # - 应用首次启动会自动建表；数据卷 life-mysql-data 存数据库，life-uploads 存票据图片，升级/迁移时都要保留
 
