@@ -6,11 +6,11 @@ name: Image
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
     paths-ignore:
       - "**.md"
       - "docs/**"
-  tags:
-    - "v*"
   workflow_dispatch:
 
 concurrency:
