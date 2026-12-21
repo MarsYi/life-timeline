@@ -47,16 +47,16 @@ const currentPanel = computed(() => panels[activeTab.value])
           class="lt-nav-item relative flex items-center gap-2.5 h-9 px-3 lg:pl-3.5 rounded-[8px] text-[13px] whitespace-nowrap shrink-0"
           :class="
             activeTab === s.key
-              ? 'text-ink font-medium bg-white border border-line lg:bg-transparent lg:border-transparent'
-              : 'text-muted hover:text-ink hover:bg-black/[0.03]'
+              ? 'text-ink font-medium bg-surface border border-line lg:border-line lg:bg-surface/80 shadow-sm'
+              : 'text-muted hover:text-ink hover:bg-surface/55'
           "
           @click="activeTab = s.key"
         >
           <span
             v-if="activeTab === s.key"
-            class="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-4 rounded-full bg-ink"
+            class="hidden lg:block absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-accent"
           />
-          <AppIcon :name="s.icon" :size="16" />
+          <AppIcon :name="s.icon" :size="16" :class="activeTab === s.key ? 'text-accent' : ''" />
           <span>{{ s.label }}</span>
         </button>
       </nav>

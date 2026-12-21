@@ -15,7 +15,7 @@ const THEMES = {
   health: { color: '#0E7490', bg: '#E6F4F8', border: '#BFE1EB', icon: 'health' },
   home: { color: '#5B7027', bg: '#F1F5E4', border: '#D6E2B8', icon: 'home' },
   work: { color: '#3F5F8A', bg: '#EAF1F8', border: '#C7D8EA', icon: 'book' },
-  other: { color: '#586170', bg: '#EEF0F2', border: '#D9DDE2', icon: 'tag' },
+  other: { color: '#7A6A58', bg: '#F4EDE3', border: '#E4D6C4', icon: 'tag' },
 } satisfies Record<string, CategoryTheme>
 
 const PRESET_BY_ID: Record<string, CategoryTheme> = {

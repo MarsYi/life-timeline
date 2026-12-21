@@ -151,7 +151,7 @@ onMounted(() => {
         <div
           v-for="item in items"
           :key="item.id"
-          class="flex gap-4 items-center border border-line rounded-xl p-3.5 bg-white"
+          class="flex gap-4 items-center border border-line rounded-xl p-3.5 bg-surface"
         >
           <n-image
             :src="item.thumb_url"

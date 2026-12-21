@@ -9,7 +9,7 @@ import {
 } from 'naive-ui'
 import { categoryApi, holidayApi, timelineApi } from '../api'
 import { errorMessage } from '../api/http'
-import type { CalendarHighlights, Category, EventItem, EventStatus, TimelineItem } from '../types'
+import type { CalendarFestivalHighlight, CalendarHighlights, Category, EventItem, EventStatus, TimelineItem } from '../types'
 import { STATUS_META, daysSince, daysText, statusClass, weekdayOf } from '../utils/format'
 import { categoryTheme } from '../utils/category'
 import EventFormDrawer from '../components/EventFormDrawer.vue'
@@ -33,12 +33,84 @@ const formEventId = ref<string | null>(null)
 const detailShow = ref(false)
 const detailEventId = ref<string | null>(null)
 
+interface CalendarEntry {
+  key: string
+  date: string
+  title: string
+  kind: string
+  detail: string
+  days_until: number
+  color: string
+  bg: string
+  border: string
+  icon: string
+  isHoliday?: boolean
+}
+
 const HOLIDAY_VISIBLE_KEY = 'lt-calendar-holidays-visible'
 const calendarHighlights = ref<CalendarHighlights | null>(null)
 const showHolidays = ref(true)
-const nextTerm = computed(() => calendarHighlights.value?.solar_terms[0] || null)
-const followingTerm = computed(() => calendarHighlights.value?.solar_terms[1] || null)
-const upcomingFestivals = computed(() => calendarHighlights.value?.festivals || [])
+
+const calendarEntries = computed<CalendarEntry[]>(() => {
+  const h = calendarHighlights.value
+  if (!h) return []
+  const entries: CalendarEntry[] = []
+  const wd = h.weekend
+  entries.push({
+    key: 'weekend',
+    date: wd.is_weekend ? h.today : wd.start_date,
+    title: wd.is_weekend ? '周末进行中' : '周末',
+    kind: '周末',
+    detail: `${wd.start_date.slice(5)} 周六 ~ ${wd.end_date.slice(5)} 周日`,
+    days_until: wd.days_until,
+    color: '#3F7A6A',
+    bg: '#E9F3EE',
+    border: '#CFE2D8',
+    icon: 'calendar',
+  })
+
+  const term = h.solar_terms[0]
+  if (term) {
+    entries.push({
+      key: `term-${term.date}`,
+      date: term.date,
+      title: term.name,
+      kind: '节气',
+      detail: `二十四节气 · ${term.weekday}`,
+      days_until: term.days_until,
+      color: '#A76A1C',
+      bg: '#FBF1DF',
+      border: '#EBD4AF',
+      icon: 'sun',
+    })
+  }
+
+  const picked: CalendarFestivalHighlight[] = []
+  if (h.festivals[0]) picked.push(h.festivals[0])
+  const holiday = h.festivals.find((f) => f.is_holiday && !picked.includes(f))
+  const extra = holiday || h.festivals.find((f) => !picked.includes(f))
+  if (extra) picked.push(extra)
+
+  for (const f of picked) {
+    entries.push({
+      key: `festival-${f.date}-${f.name}`,
+      date: f.date,
+      title: f.name,
+      kind: '节日',
+      detail: f.is_holiday && f.end_date && f.end_date !== f.date
+        ? `放假 ${f.date.slice(5)} ~ ${f.end_date.slice(5)} · ${f.weekday}`
+        : `${f.date.slice(5)} · ${f.weekday}`,
+      days_until: f.days_until,
+      color: '#B4532F',
+      bg: '#FBEDE4',
+      border: '#EBCFB9',
+      icon: 'gift',
+      isHoliday: f.is_holiday,
+    })
+  }
+
+  return entries.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4)
+})
 
 function toggleHolidays() {
   showHolidays.value = !showHolidays.value
@@ -47,10 +119,6 @@ function toggleHolidays() {
   } catch {
     // 忽略浏览器禁用存储的情况
   }
-}
-
-function daysLabel(days: number): string {
-  return days === 0 ? '今天' : `还有 ${days} 天`
 }
 
 const categoryFilters = computed(() =>
@@ -208,7 +276,7 @@ onMounted(async () => {
     </div>
 
     <!-- spotlight -->
-    <section v-if="hero" class="lt-card lt-rise p-5 sm:p-7">
+    <section v-if="hero" class="lt-card lt-hero-card lt-rise p-5 sm:p-7">
       <div class="flex flex-col lg:flex-row gap-6 lg:gap-10">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 lt-eyebrow">
@@ -287,70 +355,73 @@ onMounted(async () => {
     </section>
 
     <!-- calendar highlights -->
-    <section v-if="showHolidays && calendarHighlights" class="lt-card lt-rise p-5 sm:p-6">
-      <div class="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <div class="lt-eyebrow !text-[10px] mb-1.5">Calendar</div>
-          <h2 class="text-[16px] font-semibold tracking-[-0.015em] text-ink">节假日与节气</h2>
-        </div>
+    <section v-if="showHolidays && calendarEntries.length" class="lt-rise space-y-2.5">
+      <div class="flex items-center gap-2 px-0.5">
+        <span class="w-[3px] h-[13px] rounded-full bg-accent" />
+        <span class="text-[12px] font-medium text-ink">日历提醒</span>
         <span class="text-[11.5px] text-faint">周末、二十四节气与临近节日</span>
       </div>
 
-      <div class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        <div class="lt-soft-panel p-4">
-          <div class="lt-eyebrow !text-[10px] mb-2.5">周末</div>
-          <template v-if="calendarHighlights.weekend.is_weekend">
-            <div class="text-[20px] font-semibold tracking-[-0.015em] text-ink">周末进行中</div>
-            <div class="mt-1.5 text-[12px] text-muted">
-              今天{{ weekdayOf(calendarHighlights.today) }} · {{ calendarHighlights.weekend.end_date.slice(5) }} 结束
-            </div>
-          </template>
-          <template v-else>
-            <div class="flex items-end gap-1.5">
-              <span class="lt-num text-[34px] leading-none text-ink">{{ calendarHighlights.weekend.days_until }}</span>
-              <span class="text-[12.5px] text-muted mb-1">天后到周末</span>
-            </div>
-            <div class="mt-2 text-[12px] text-muted lt-mono">
-              {{ calendarHighlights.weekend.start_date.slice(5) }} 周六 ~ {{ calendarHighlights.weekend.end_date.slice(5) }} 周日
-            </div>
-          </template>
-        </div>
-
-        <div class="lt-soft-panel p-4">
-          <div class="lt-eyebrow !text-[10px] mb-2.5">下一个节气</div>
-          <template v-if="nextTerm">
-            <div class="flex items-baseline justify-between gap-2">
-              <span class="text-[20px] font-semibold tracking-[-0.015em] text-ink">{{ nextTerm.name }}</span>
-              <span class="text-[12.5px] font-medium text-amber">{{ daysLabel(nextTerm.days_until) }}</span>
-            </div>
-            <div class="mt-1.5 text-[12px] text-muted lt-mono">{{ nextTerm.date }} · {{ nextTerm.weekday }}</div>
-            <div v-if="followingTerm" class="mt-3 pt-2.5 border-t border-line text-[11.5px] text-faint">
-              之后：{{ followingTerm.name }} · {{ followingTerm.date.slice(5) }} · {{ daysLabel(followingTerm.days_until) }}
-            </div>
-          </template>
-          <div v-else class="text-[12px] text-faint">暂无节气数据</div>
-        </div>
-
-        <div class="lt-soft-panel p-4">
-          <div class="lt-eyebrow !text-[10px] mb-2.5">临近节日</div>
-          <div v-if="upcomingFestivals.length" class="space-y-2.5">
-            <div v-for="f in upcomingFestivals" :key="`${f.date}-${f.name}`" class="flex items-center justify-between gap-3">
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-[13px] font-medium text-ink truncate">{{ f.name }}</span>
-                  <span
-                    v-if="f.is_holiday"
-                    class="text-[10px] text-accent border border-line rounded px-1.5 py-0.5 leading-none shrink-0 bg-white"
-                  >放假</span>
-                </div>
-                <div class="text-[11.5px] text-faint lt-mono mt-0.5">
-                  {{ f.date.slice(5) }}{{ f.end_date && f.end_date !== f.date ? ` ~ ${f.end_date.slice(5)}` : '' }} · {{ f.weekday }}
-                </div>
-              </div>
-              <span class="text-[12px] font-medium text-muted shrink-0">{{ daysLabel(f.days_until) }}</span>
-            </div>
+      <div
+        v-for="entry in calendarEntries"
+        :key="entry.key"
+        class="grid grid-cols-[50px_14px_minmax(0,1fr)] sm:grid-cols-[88px_24px_minmax(0,1fr)] gap-x-2 sm:gap-x-4"
+      >
+        <div class="pt-3 sm:pt-3.5 sm:pr-1 sm:text-right">
+          <div class="lt-mono text-[10.5px] text-faint leading-none">{{ entry.date.slice(0, 7) }}</div>
+          <div class="lt-num text-[21px] sm:text-[23px] font-medium text-ink-2 leading-none mt-1.5">
+            {{ entry.date.slice(8, 10) }}
           </div>
-          <div v-else class="text-[12px] text-faint">暂无临近节日</div>
+          <div class="text-[11px] text-faint mt-1.5">{{ weekdayOf(entry.date) }}</div>
+        </div>
+
+        <div class="relative flex justify-center">
+          <span
+            class="absolute top-0 left-1/2 -translate-x-1/2 w-px bg-line"
+            :class="entry.key === calendarEntries[calendarEntries.length - 1].key ? 'h-[28px]' : 'bottom-[-10px]'"
+          />
+          <span
+            class="relative z-10 mt-[17px] w-[9px] h-[9px] rounded-full ring-4 ring-bg shrink-0 border-2"
+            :style="{ borderColor: entry.color, backgroundColor: 'var(--lt-surface)' }"
+          />
+        </div>
+
+        <div class="lt-card lt-hint-row flex items-center gap-3 sm:gap-3.5 px-3.5 sm:px-4 py-3 min-w-0">
+          <span
+            class="w-9 h-9 rounded-[11px] border flex items-center justify-center shrink-0"
+            :style="{ color: entry.color, backgroundColor: entry.bg, borderColor: entry.border }"
+          >
+            <AppIcon :name="entry.icon" :size="17" />
+          </span>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-[14.5px] sm:text-[15px] font-semibold tracking-[-0.01em] text-ink leading-tight">
+                {{ entry.title }}
+              </h3>
+              <span
+                class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none border"
+                :style="{ color: entry.color, backgroundColor: entry.bg, borderColor: entry.border }"
+              >
+                {{ entry.kind }}
+              </span>
+              <span
+                v-if="entry.isHoliday"
+                class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none text-success bg-[#EDF4E8] border border-[#D5E4CC]"
+              >
+                放假
+              </span>
+            </div>
+            <div class="mt-1.5 text-[12px] text-muted leading-snug">{{ entry.detail }}</div>
+          </div>
+          <div class="shrink-0 text-right leading-none pr-0.5">
+            <template v-if="entry.days_until === 0">
+              <span class="text-[14px] font-medium" :style="{ color: entry.color }">今天</span>
+            </template>
+            <template v-else>
+              <span class="lt-num text-[21px] font-medium" :style="{ color: entry.color }">{{ entry.days_until }}</span>
+              <span class="text-[11px] text-muted ml-1">天后</span>
+            </template>
+          </div>
         </div>
       </div>
     </section>
@@ -384,7 +455,7 @@ onMounted(async () => {
           :style="!categoryId ? { color: 'var(--lt-ink)', backgroundColor: '#fff', borderColor: 'var(--lt-line-strong)' } : undefined"
           @click="selectCategory('')"
         >
-          <span class="lt-cat-chip__icon bg-[#F0F0ED] text-muted">
+          <span class="lt-cat-chip__icon bg-[#F0E8DB] text-muted">
             <AppIcon name="layers" :size="12" />
           </span>
           全部分类
@@ -508,7 +579,7 @@ onMounted(async () => {
                 <img
                   :src="item.cover_thumb_url"
                   alt=""
-                  class="w-[64px] h-[64px] rounded-[10px] object-cover border border-line bg-[#FAFAF9]"
+                  class="w-[64px] h-[64px] rounded-[10px] object-cover border border-line bg-surface-soft"
                 />
               </div>
             </div>

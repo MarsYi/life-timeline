@@ -183,7 +183,7 @@ onMounted(async () => {
               v-for="(w, i) in weekdayHeaders"
               :key="w"
               class="text-center py-2.5 text-[11px] tracking-[0.08em]"
-              :class="i >= 5 ? 'text-[#B4534E]' : 'text-faint'"
+              :class="i >= 5 ? 'text-danger' : 'text-faint'"
             >
               周{{ w }}
             </div>
@@ -196,7 +196,7 @@ onMounted(async () => {
                 :key="cell.date"
                 class="min-h-[108px] sm:min-h-[120px] p-2 sm:p-2.5 flex flex-col cursor-pointer transition-colors"
                 :class="[
-                  cell.inMonth ? 'bg-white hover:bg-[#F5F7FE]' : 'bg-[#FAFAF8] hover:bg-[#F4F4F1]',
+                  cell.inMonth ? 'bg-surface hover:bg-[#fff7ea]' : 'bg-surface-soft/70 hover:bg-[#f5ecdd]',
                 ]"
                 @click="openDay(cell)"
               >
@@ -211,7 +211,7 @@ onMounted(async () => {
                       !cell.inMonth
                         ? 'text-faint/50'
                         : cell.isWeekend
-                          ? 'text-[#B4534E]'
+                          ? 'text-danger'
                           : 'text-ink-2'
                     "
                   >
@@ -263,11 +263,11 @@ onMounted(async () => {
 
       <!-- legend -->
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 border-t border-line text-[11.5px] text-muted">
-        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#E5484D]" /> 已逾期</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#17181A]" /> 今天到期</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#B26A00]" /> 即将到期</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#9AA0A8]" /> 未到期</span>
-        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#C4C7CC]" /> 预计（重复投影）</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#C4473C]" /> 已逾期</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#2B2118]" /> 今天到期</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#A76A1C]" /> 即将到期</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#A39888]" /> 未到期</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#D4C8B8]" /> 预计（重复投影）</span>
         <span class="inline-flex items-center gap-1.5"><span class="lt-chip lt-chip--off">休</span> 放假</span>
         <span class="inline-flex items-center gap-1.5"><span class="lt-chip lt-chip--work">班</span> 调休上班</span>
         <span class="text-faint hidden lg:inline">事件底色对应分类</span>
@@ -297,7 +297,7 @@ onMounted(async () => {
               <div
                 v-for="ev in selectedDay.events"
                 :key="ev.id + ev.status"
-                class="rounded-[10px] border border-line p-3 hover:border-line-strong hover:bg-[#FAFAF9] cursor-pointer transition-colors"
+                class="rounded-[10px] border border-line p-3 hover:border-line-strong hover:bg-[#fff7ea] cursor-pointer transition-colors"
                 @click="openEventFromDay(ev.id)"
               >
                 <div class="flex items-center gap-2 flex-wrap">

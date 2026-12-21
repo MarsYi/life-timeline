@@ -25,12 +25,12 @@ export function fmtSize(size: number): string {
 }
 
 export const STATUS_META: Record<EventStatus, { label: string; type: 'error' | 'warning' | 'info' | 'success' | 'default'; color: string }> = {
-  overdue: { label: '已逾期', type: 'error', color: '#E5484D' },
-  today: { label: '今天到期', type: 'warning', color: '#17181A' },
-  upcoming: { label: '即将到期', type: 'info', color: '#B26A00' },
-  later: { label: '未到期', type: 'default', color: '#9AA0A8' },
-  completed: { label: '已完成', type: 'success', color: '#12805C' },
-  projected: { label: '预计', type: 'default', color: '#C4C7CC' },
+  overdue: { label: '已逾期', type: 'error', color: '#C4473C' },
+  today: { label: '今天到期', type: 'warning', color: '#2B2118' },
+  upcoming: { label: '即将到期', type: 'info', color: '#A76A1C' },
+  later: { label: '未到期', type: 'default', color: '#A39888' },
+  completed: { label: '已完成', type: 'success', color: '#4F7A58' },
+  projected: { label: '预计', type: 'default', color: '#D4C8B8' },
 }
 
 export function statusClass(status: EventStatus | string): string {

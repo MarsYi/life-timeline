@@ -246,7 +246,7 @@ onMounted(() => {
       </div>
       <div class="overflow-x-auto border border-line rounded-xl">
         <table class="w-full text-[13px] min-w-[680px]">
-          <thead class="bg-[#FAFAF9] text-[11.5px] text-faint">
+          <thead class="bg-surface-soft text-[11.5px] text-faint">
             <tr>
               <th class="text-left px-3.5 py-2.5 font-normal">类型</th>
               <th class="text-left px-3.5 py-2.5 font-normal">业务日期</th>

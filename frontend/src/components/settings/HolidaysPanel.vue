@@ -125,7 +125,7 @@ onMounted(() => {
           <div class="lt-section-title mb-3">同步日志</div>
           <div class="overflow-x-auto border border-line rounded-xl">
             <table class="w-full text-[13px] min-w-[460px]">
-              <thead class="bg-[#FAFAF9] text-[11.5px] text-faint">
+              <thead class="bg-surface-soft text-[11.5px] text-faint">
                 <tr>
                   <th class="text-left px-3.5 py-2.5 font-normal">年份</th>
                   <th class="text-left px-3.5 py-2.5 font-normal">状态</th>
@@ -175,7 +175,7 @@ onMounted(() => {
           <div
             v-for="h in holidays"
             :key="h.date"
-            class="flex items-center gap-2.5 text-[12.5px] bg-white border border-line rounded-[8px] px-2.5 py-2"
+            class="flex items-center gap-2.5 text-[12.5px] bg-surface border border-line rounded-[8px] px-2.5 py-2"
           >
             <span class="lt-mono text-[11.5px] text-muted w-[84px] shrink-0">{{ h.date }}</span>
             <span class="lt-chip" :class="h.is_off_day ? 'lt-chip--off' : 'lt-chip--work'">

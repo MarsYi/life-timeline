@@ -53,11 +53,11 @@ function logout() {
   <div v-else class="min-h-screen">
     <!-- desktop left rail -->
     <aside
-      class="hidden md:flex md:flex-col fixed inset-y-0 left-0 w-[200px] z-40 px-4 py-5 border-r border-line bg-bg"
+      class="hidden md:flex md:flex-col fixed inset-y-0 left-0 w-[200px] z-40 px-4 py-5 border-r border-line bg-bg/55 backdrop-blur-sm"
     >
       <router-link to="/" class="flex items-center gap-2.5 px-3">
         <span
-          class="w-7 h-7 rounded-[8px] bg-ink text-white flex items-center justify-center text-[13px] font-semibold leading-none select-none shrink-0"
+          class="w-7 h-7 rounded-[8px] bg-accent text-white flex items-center justify-center text-[13px] font-semibold leading-none select-none shrink-0 shadow-sm"
         >
           时
         </span>
@@ -67,23 +67,23 @@ function logout() {
         </span>
       </router-link>
 
-      <nav class="mt-9 flex flex-col gap-0.5">
+      <nav class="mt-9 flex flex-col gap-1">
         <router-link
           v-for="item in navItems"
           :key="item.name"
           :to="item.to"
-          class="lt-nav-item relative flex items-center gap-2.5 h-9 pl-3.5 pr-3 rounded-[8px] text-[13.5px]"
+          class="lt-nav-item relative flex items-center gap-2.5 h-9 pl-3.5 pr-3 rounded-[9px] text-[13.5px]"
           :class="
             route.name === item.name
-              ? 'text-ink font-medium'
-              : 'text-muted hover:text-ink hover:bg-black/[0.03]'
+              ? 'text-ink font-medium bg-surface/85 border border-line shadow-sm'
+              : 'text-muted border border-transparent hover:text-ink hover:bg-surface/55'
           "
         >
           <span
             v-if="route.name === item.name"
-            class="absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-4 rounded-full bg-ink"
+            class="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-4 rounded-full bg-accent"
           />
-          <AppIcon :name="item.icon" :size="17" />
+          <AppIcon :name="item.icon" :size="17" :class="route.name === item.name ? 'text-accent' : ''" />
           <span>{{ item.label }}</span>
         </router-link>
       </nav>
@@ -95,7 +95,7 @@ function logout() {
         </div>
         <button
           type="button"
-          class="lt-nav-item w-full flex items-center gap-2.5 h-9 px-3 rounded-[8px] text-[13px] text-muted hover:text-ink hover:bg-black/[0.03]"
+          class="lt-nav-item w-full flex items-center gap-2.5 h-9 px-3 rounded-[9px] text-[13px] text-muted hover:text-ink hover:bg-surface/60"
           @click="logout"
         >
           <AppIcon name="logout" :size="16" />
@@ -108,11 +108,11 @@ function logout() {
     <div class="md:pl-[200px] min-h-screen flex flex-col">
       <!-- mobile top bar -->
       <header
-        class="md:hidden sticky top-0 z-40 h-14 px-5 flex items-center justify-between bg-bg/90 backdrop-blur border-b border-line"
+        class="md:hidden sticky top-0 z-40 h-14 px-5 flex items-center justify-between bg-bg/85 backdrop-blur border-b border-line"
       >
         <router-link to="/" class="flex items-center gap-2">
           <span
-            class="w-[26px] h-[26px] rounded-[7px] bg-ink text-white flex items-center justify-center text-[12px] font-semibold"
+            class="w-[26px] h-[26px] rounded-[7px] bg-accent text-white flex items-center justify-center text-[12px] font-semibold"
           >
             时
           </span>
@@ -145,7 +145,7 @@ function logout() {
         class="flex flex-col items-center justify-center gap-1 text-[10.5px]"
         :class="route.name === item.name ? 'text-ink font-medium' : 'text-faint'"
       >
-        <AppIcon :name="item.icon" :size="19" />
+        <AppIcon :name="item.icon" :size="19" :class="route.name === item.name ? 'text-accent' : ''" />
         <span>{{ item.label }}</span>
       </router-link>
     </nav>

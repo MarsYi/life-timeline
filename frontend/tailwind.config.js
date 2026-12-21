@@ -6,6 +6,7 @@ export default {
       colors: {
         bg: 'var(--lt-bg)',
         surface: 'var(--lt-surface)',
+        'surface-soft': 'var(--lt-surface-soft)',
         line: 'var(--lt-line)',
         'line-strong': 'var(--lt-line-strong)',
         ink: 'var(--lt-ink)',

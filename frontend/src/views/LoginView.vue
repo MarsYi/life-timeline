@@ -35,12 +35,12 @@ async function submit() {
 </script>
 
 <template>
-  <div class="min-h-screen grid lg:grid-cols-[1.05fr_1fr] bg-bg">
+  <div class="min-h-screen grid lg:grid-cols-[1.05fr_1fr]">
     <!-- cover -->
-    <section class="lt-grid-bg relative hidden lg:flex flex-col justify-between p-12 xl:p-16 border-r border-line overflow-hidden">
+    <section class="lt-cover-glow lt-grid-bg relative hidden lg:flex flex-col justify-between p-12 xl:p-16 border-r border-line overflow-hidden">
       <div class="relative z-10 flex items-center gap-2.5">
         <span
-          class="w-7 h-7 rounded-[8px] bg-ink text-white flex items-center justify-center text-[13px] font-semibold leading-none select-none"
+          class="w-7 h-7 rounded-[8px] bg-accent text-white flex items-center justify-center text-[13px] font-semibold leading-none select-none shadow-sm"
         >
           时
         </span>
@@ -57,7 +57,7 @@ async function submit() {
         </p>
       </div>
 
-      <div class="relative z-10 flex items-center gap-5 text-[11.5px] text-faint">
+      <div class="relative z-10 flex items-center gap-5 text-[11.5px] text-muted/80">
         <span class="inline-flex items-center gap-1.5"><AppIcon name="calendar" :size="14" /> 公历 · 农历</span>
         <span class="inline-flex items-center gap-1.5"><AppIcon name="bell" :size="14" /> 飞书提醒</span>
         <span class="inline-flex items-center gap-1.5"><AppIcon name="layers" :size="14" /> 自托管</span>
@@ -69,7 +69,7 @@ async function submit() {
       <div class="w-full max-w-[360px]">
         <div class="lg:hidden flex items-center gap-2.5 mb-10">
           <span
-            class="w-7 h-7 rounded-[8px] bg-ink text-white flex items-center justify-center text-[13px] font-semibold"
+            class="w-7 h-7 rounded-[8px] bg-accent text-white flex items-center justify-center text-[13px] font-semibold"
           >
             时
           </span>
