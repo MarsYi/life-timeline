@@ -6,9 +6,11 @@ import { categoryApi, timelineApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { CalendarDay, CalendarResponse, Category, EventItem } from '../types'
 import { STATUS_META, WEEKDAYS, statusClass } from '../utils/format'
+import { categoryTheme } from '../utils/category'
 import EventDetailDrawer from '../components/EventDetailDrawer.vue'
 import EventFormDrawer from '../components/EventFormDrawer.vue'
 import AppIcon from '../components/AppIcon.vue'
+import CategoryBadge from '../components/CategoryBadge.vue'
 
 const message = useMessage()
 const cursor = ref(dayjs().startOf('month'))
@@ -113,6 +115,10 @@ function statusColor(status: string): string {
 
 function statusText(status: string): string {
   return (STATUS_META as any)[status]?.label || status
+}
+
+function categoryTint(ev: { category_id: string; category_name: string }): string {
+  return categoryTheme(ev.category_id, ev.category_name).bg
 }
 
 function openEventFromDay(id: string) {
@@ -237,13 +243,14 @@ onMounted(async () => {
                     <div
                       v-for="ev in cell.events.slice(0, 3)"
                       :key="ev.id + ev.status"
-                      class="flex items-center gap-1.5 min-w-0 text-[11.5px] leading-tight"
+                      class="flex items-center gap-1.5 min-w-0 px-1 py-[3px] rounded-[5px] text-[11.5px] leading-tight"
                       :class="ev.status === 'projected' ? 'opacity-45' : ''"
+                      :style="{ backgroundColor: categoryTint(ev) }"
                     >
                       <span class="w-[5px] h-[5px] rounded-full shrink-0" :style="{ backgroundColor: statusColor(ev.status) }" />
                       <span class="truncate text-ink-2">{{ ev.title }}</span>
                     </div>
-                    <div v-if="cell.events.length > 3" class="text-[10.5px] text-faint pl-[11px] leading-tight">
+                    <div v-if="cell.events.length > 3" class="text-[10.5px] text-faint pl-[15px] leading-tight">
                       +{{ cell.events.length - 3 }} 项
                     </div>
                   </div>
@@ -263,6 +270,7 @@ onMounted(async () => {
         <span class="inline-flex items-center gap-1.5"><span class="w-[6px] h-[6px] rounded-full bg-[#C4C7CC]" /> 预计（重复投影）</span>
         <span class="inline-flex items-center gap-1.5"><span class="lt-chip lt-chip--off">休</span> 放假</span>
         <span class="inline-flex items-center gap-1.5"><span class="lt-chip lt-chip--work">班</span> 调休上班</span>
+        <span class="text-faint hidden lg:inline">事件底色对应分类</span>
         <span class="ml-auto text-faint hidden sm:inline">本月 {{ monthCount }} 天有到期事件</span>
       </div>
     </div>
@@ -296,10 +304,10 @@ onMounted(async () => {
                   <span class="text-[14px] font-medium text-ink break-words">{{ ev.title }}</span>
                   <span :class="statusClass(ev.status)">{{ statusText(ev.status) }}</span>
                 </div>
-                <div class="text-[12px] text-muted mt-1.5">
-                  {{ ev.category_name }}
-                  <span v-if="ev.lunar_label"> · {{ ev.lunar_label }}</span>
-                  <span v-if="!ev.is_real"> · 重复事件预计日期</span>
+                <div class="flex items-center gap-2 flex-wrap mt-2 text-[12px] text-muted">
+                  <CategoryBadge :category-id="ev.category_id" :name="ev.category_name" size="sm" />
+                  <span v-if="ev.lunar_label">{{ ev.lunar_label }}</span>
+                  <span v-if="!ev.is_real">重复事件预计日期</span>
                 </div>
               </div>
             </div>

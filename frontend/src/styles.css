@@ -195,6 +195,129 @@ body {
   background: #efefec;
 }
 
+/* ---------- category identity ---------- */
+.lt-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 180px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.lt-cat-badge--sm {
+  height: 22px;
+  padding: 0 8px 0 6px;
+  font-size: 11.5px;
+}
+
+.lt-cat-badge--md {
+  height: 26px;
+  padding: 0 10px 0 8px;
+  font-size: 12.5px;
+}
+
+.lt-cat-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+
+.lt-cat-tile--sm {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.lt-cat-tile--md {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.lt-cat-tile--lg {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.lt-cat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--lt-line);
+  border-radius: 999px;
+  background: var(--lt-surface);
+  color: var(--lt-muted);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: border-color 0.16s var(--lt-ease), background-color 0.16s var(--lt-ease),
+    color 0.16s var(--lt-ease);
+}
+
+.lt-cat-chip:hover {
+  color: var(--lt-ink);
+  border-color: var(--lt-line-strong);
+}
+
+.lt-cat-chip.is-active {
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.lt-cat-chip__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.lt-cat-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--lt-line);
+  border-radius: 10px;
+  background: var(--lt-surface);
+  color: var(--lt-ink-2);
+  font-size: 12.5px;
+  text-align: left;
+  transition: border-color 0.16s var(--lt-ease), background-color 0.16s var(--lt-ease);
+}
+
+.lt-cat-option:hover {
+  border-color: var(--lt-line-strong);
+  background: #fcfcfa;
+}
+
+.lt-cat-option.is-selected {
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.lt-cat-chip:focus-visible,
+.lt-cat-option:focus-visible {
+  outline: 2px solid var(--lt-accent);
+  outline-offset: 2px;
+}
+
 /* ---------- interactions ---------- */
 .lt-row-card {
   transition: border-color 0.16s var(--lt-ease), background-color 0.16s var(--lt-ease),

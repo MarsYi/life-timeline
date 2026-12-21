@@ -4,6 +4,7 @@ import { NButton, NInput, useDialog, useMessage } from 'naive-ui'
 import { categoryApi } from '../../api'
 import { errorMessage } from '../../api/http'
 import type { Category } from '../../types'
+import CategoryBadge from '../CategoryBadge.vue'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -115,6 +116,7 @@ onMounted(() => {
           </template>
           <template v-else>
             <div class="flex items-center gap-2 min-w-0">
+              <CategoryBadge variant="tile" size="sm" :category-id="c.id" :name="c.name" />
               <span class="text-[13.5px] text-ink truncate">{{ c.name }}</span>
               <span v-if="c.is_preset" class="text-[10.5px] text-faint border border-line rounded px-1.5 py-0.5 leading-none">预设</span>
             </div>
@@ -126,7 +128,7 @@ onMounted(() => {
         </div>
         <div v-if="!categories.length" class="px-4 py-8 text-center text-[13px] text-faint">暂无分类</div>
       </div>
-      <p class="text-[12px] text-faint leading-relaxed">预设分类（生日、证件、车辆保养、纪念日、其他）不可删除。</p>
+      <p class="text-[12px] text-faint leading-relaxed">预设分类（生日、证件、车辆保养、纪念日、其他、药品、家电数码）不可删除。每个分类会自动分配颜色与图标，方便在时间线和日历中快速识别。</p>
     </div>
   </section>
 </template>

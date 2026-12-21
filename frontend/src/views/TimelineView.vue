@@ -4,7 +4,6 @@ import {
   NButton,
   NInput,
   NPagination,
-  NSelect,
   NSpin,
   useMessage,
 } from 'naive-ui'
@@ -12,9 +11,11 @@ import { categoryApi, timelineApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { Category, EventItem, EventStatus, TimelineItem } from '../types'
 import { STATUS_META, daysSince, daysText, statusClass, weekdayOf } from '../utils/format'
+import { categoryTheme } from '../utils/category'
 import EventFormDrawer from '../components/EventFormDrawer.vue'
 import EventDetailDrawer from '../components/EventDetailDrawer.vue'
 import AppIcon from '../components/AppIcon.vue'
+import CategoryBadge from '../components/CategoryBadge.vue'
 
 const message = useMessage()
 
@@ -32,10 +33,14 @@ const formEventId = ref<string | null>(null)
 const detailShow = ref(false)
 const detailEventId = ref<string | null>(null)
 
-const categoryOptions = computed(() => [
-  { label: '全部分类', value: '' },
-  ...categories.value.map((c) => ({ label: c.name, value: c.id })),
-])
+const categoryFilters = computed(() =>
+  categories.value.map((c) => ({ ...c, theme: categoryTheme(c.id, c.name) })),
+)
+
+function selectCategory(id: string) {
+  categoryId.value = id
+  resetAndLoad()
+}
 
 const filterSummary = computed(() => {
   const parts: string[] = []
@@ -134,6 +139,10 @@ function eventDaysSince(item: TimelineItem): number | null {
   return daysSince(item.last_completed_at)
 }
 
+function categoryColor(item: { category_id: string; category_name: string }): string {
+  return categoryTheme(item.category_id, item.category_name).color
+}
+
 onMounted(async () => {
   await loadCategories()
   await load()
@@ -189,7 +198,7 @@ onMounted(async () => {
                   <span class="lt-mono text-[12px]">{{ hero.next_due_date }} · {{ weekdayOf(hero.next_due_date) }}</span>
                 </span>
                 <span class="text-faint">/</span>
-                <span>{{ hero.category_name }}</span>
+                <CategoryBadge :category-id="hero.category_id" :name="hero.category_name" size="sm" />
                 <template v-if="hero.lunar_label">
                   <span class="text-faint">/</span>
                   <span>{{ hero.lunar_label }}</span>
@@ -252,17 +261,41 @@ onMounted(async () => {
             <AppIcon name="search" :size="16" class="text-faint" />
           </template>
         </n-input>
-        <n-select
-          v-model:value="categoryId"
-          :options="categoryOptions"
-          size="large"
-          class="md:w-44"
-          @update:value="resetAndLoad"
-        />
         <div class="flex gap-2">
           <n-button size="large" secondary type="primary" @click="resetAndLoad">搜索</n-button>
           <n-button v-if="q || categoryId" size="large" quaternary @click="resetFilters">重置</n-button>
         </div>
+      </div>
+      <div class="flex flex-wrap gap-2" role="group" aria-label="按分类筛选">
+        <button
+          type="button"
+          class="lt-cat-chip"
+          :class="{ 'is-active': !categoryId }"
+          :style="!categoryId ? { color: 'var(--lt-ink)', backgroundColor: '#fff', borderColor: 'var(--lt-line-strong)' } : undefined"
+          @click="selectCategory('')"
+        >
+          <span class="lt-cat-chip__icon bg-[#F0F0ED] text-muted">
+            <AppIcon name="layers" :size="12" />
+          </span>
+          全部分类
+        </button>
+        <button
+          v-for="c in categoryFilters"
+          :key="c.id"
+          type="button"
+          class="lt-cat-chip"
+          :class="{ 'is-active': categoryId === c.id }"
+          :style="categoryId === c.id ? { color: c.theme.color, backgroundColor: c.theme.bg, borderColor: c.theme.border } : undefined"
+          @click="selectCategory(c.id)"
+        >
+          <span
+            class="lt-cat-chip__icon"
+            :style="{ color: c.theme.color, backgroundColor: c.theme.bg }"
+          >
+            <AppIcon :name="c.theme.icon" :size="12" :stroke-width="1.8" />
+          </span>
+          {{ c.name }}
+        </button>
       </div>
       <div class="text-[12px] text-faint">
         <template v-if="filterSummary">当前筛选：{{ filterSummary }} · 共 {{ total }} 条</template>
@@ -306,7 +339,14 @@ onMounted(async () => {
             class="lt-card lt-row-card cursor-pointer p-4 sm:p-[18px] min-w-0"
             @click="openItem(item)"
           >
-            <div class="flex gap-4">
+            <div class="flex gap-3.5 sm:gap-4">
+              <CategoryBadge
+                variant="tile"
+                size="lg"
+                :category-id="item.category_id"
+                :name="item.category_name"
+                class="mt-0.5"
+              />
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <h3
@@ -321,7 +361,7 @@ onMounted(async () => {
                 </div>
 
                 <div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted">
-                  <span>{{ item.category_name }}</span>
+                  <span class="font-medium" :style="{ color: categoryColor(item) }">{{ item.category_name }}</span>
                   <span class="text-faint">·</span>
                   <span class="lt-mono text-[11.5px]">到期 {{ item.next_due_date }}</span>
                   <template v-if="item.lunar_label">

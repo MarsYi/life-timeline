@@ -18,6 +18,7 @@ import { STATUS_META, daysSince, daysText, eventSubtitle, fmtDateTime, statusCla
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
 import AppIcon from './AppIcon.vue'
+import CategoryBadge from './CategoryBadge.vue'
 
 const props = defineProps<{ show: boolean; eventId: string | null }>()
 const emit = defineEmits<{
@@ -185,7 +186,10 @@ async function removeAttachment(attachmentId: string) {
                   {{ event.archived ? '已完成' : STATUS_META[event.status].label }}
                 </span>
               </div>
-              <div class="text-[12px] text-faint mt-1.5">{{ event.category_name }} · {{ event.repeat_label }}</div>
+              <div class="flex items-center gap-2 flex-wrap mt-2">
+                <CategoryBadge :category-id="event.category_id" :name="event.category_name" size="sm" />
+                <span class="text-[12px] text-faint">{{ event.repeat_label }}</span>
+              </div>
             </div>
             <div class="flex gap-1.5 shrink-0 flex-wrap justify-end">
               <n-button v-if="!event.archived" size="small" type="primary" @click="openComplete">

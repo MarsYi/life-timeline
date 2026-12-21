@@ -12,7 +12,6 @@ import {
   NInputNumber,
   NRadioButton,
   NRadioGroup,
-  NSelect,
   NSpin,
   useMessage,
 } from 'naive-ui'
@@ -20,9 +19,11 @@ import { attachmentApi, eventApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { Attachment, Category, EventItem } from '../types'
 import { fmtSize } from '../utils/format'
+import { categoryTheme } from '../utils/category'
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
 import AppIcon from './AppIcon.vue'
+import CategoryBadge from './CategoryBadge.vue'
 
 const props = defineProps<{ show: boolean; eventId: string | null; categories: Category[] }>()
 const emit = defineEmits<{
@@ -85,6 +86,10 @@ const repeatUnitLabel = computed(() => {
   if (form.repeat_unit === 'month') return '个月'
   return '年'
 })
+
+const categoryChoices = computed(() =>
+  props.categories.map((c) => ({ ...c, theme: categoryTheme(c.id, c.name) })),
+)
 
 const quickTemplates = computed(() => {
   const categoryId = (name: string) => props.categories.find((c) => c.name === name)?.id
@@ -304,23 +309,35 @@ async function submit() {
           <n-form-item label="事件标题" required>
             <n-input v-model:value="form.title" placeholder="例如：爸爸生日、汽车保养、换身份证" maxlength="191" />
           </n-form-item>
+          <n-form-item label="分类" required>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full">
+              <button
+                v-for="c in categoryChoices"
+                :key="c.id"
+                type="button"
+                class="lt-cat-option"
+                :class="{ 'is-selected': form.category_id === c.id }"
+                :style="form.category_id === c.id ? { color: c.theme.color, backgroundColor: c.theme.bg, borderColor: c.theme.border } : undefined"
+                @click="form.category_id = c.id"
+              >
+                <CategoryBadge variant="tile" size="sm" :category-id="c.id" :name="c.name" />
+                <span class="truncate">{{ c.name }}</span>
+              </button>
+            </div>
+          </n-form-item>
           <div class="grid grid-cols-2 gap-3">
-            <n-form-item label="分类" required>
-              <n-select v-model:value="form.category_id" :options="categories.map(c => ({ label: c.name, value: c.id }))" placeholder="选择分类" />
-            </n-form-item>
             <n-form-item label="提前提醒天数">
               <n-input-number v-model:value="form.lead_days" :min="0" :max="365" :show-button="false" style="width: 100%">
                 <template #suffix>天</template>
               </n-input-number>
             </n-form-item>
+            <n-form-item label="日期类型">
+              <n-radio-group v-model:value="form.calendar_type">
+                <n-radio-button value="solar">公历</n-radio-button>
+                <n-radio-button value="lunar">农历</n-radio-button>
+              </n-radio-group>
+            </n-form-item>
           </div>
-
-          <n-form-item label="日期类型">
-            <n-radio-group v-model:value="form.calendar_type">
-              <n-radio-button value="solar">公历</n-radio-button>
-              <n-radio-button value="lunar">农历</n-radio-button>
-            </n-radio-group>
-          </n-form-item>
 
           <template v-if="form.calendar_type === 'solar'">
             <n-form-item label="下次到期日期" required>
