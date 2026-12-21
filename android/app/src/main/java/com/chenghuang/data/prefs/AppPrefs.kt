@@ -1,0 +1,31 @@
+package com.chenghuang.data.prefs
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class AppPrefs(context: Context) {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences("lt_prefs", Context.MODE_PRIVATE)
+
+    var serverUrl: String?
+        get() = prefs.getString(KEY_SERVER_URL, null)
+        set(value) = prefs.edit().putString(KEY_SERVER_URL, value).apply()
+
+    var username: String?
+        get() = prefs.getString(KEY_USERNAME, null)
+        set(value) = prefs.edit().putString(KEY_USERNAME, value).apply()
+
+    var cacheSavedAt: Long?
+        get() = prefs.getLong(KEY_CACHE_SAVED_AT, 0L).takeIf { it > 0L }
+        set(value) = prefs.edit().putLong(KEY_CACHE_SAVED_AT, value ?: 0L).apply()
+
+    fun clearSession() {
+        prefs.edit().remove(KEY_USERNAME).remove(KEY_CACHE_SAVED_AT).apply()
+    }
+
+    private companion object {
+        const val KEY_SERVER_URL = "server_url"
+        const val KEY_USERNAME = "username"
+        const val KEY_CACHE_SAVED_AT = "cache_saved_at"
+    }
+}

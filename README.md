@@ -1,6 +1,6 @@
 # 人生时间线（life-timeline）
 
-自托管的重要日子提醒系统：记录父母生日（公历/农历）、车辆保养、证件到期等事件，到期通过飞书群机器人提醒，支持为事件上传与查看票据/发票图片附件，提供 PC 网页端（时间线、月历、设置）。单用户使用，数据存放在 NAS 上的 MySQL 5.7，图片存放在 Docker 数据卷。
+自托管的重要日子提醒系统：记录父母生日（公历/农历）、车辆保养、证件到期等事件，到期通过飞书群机器人提醒，支持为事件上传与查看票据/发票图片附件，提供 PC 网页端（时间线、月历、设置）与安卓端（Kotlin + Jetpack Compose），三端代码在同一仓库维护。单用户使用，数据存放在 NAS 上的 MySQL 5.7，图片存放在 Docker 数据卷。
 
 ## 架构
 
@@ -85,8 +85,8 @@ docker compose logs -f app
 
 | 工作流 | 触发 | 内容 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | Pull Request、push 到 `main`（仅文档改动跳过）、手动 | 后端 pytest（临时 SQLite）；前端类型检查 + 生产构建；Docker 镜像构建 + 冒烟容器（健康检查、首页、登录态） |
-| `.github/workflows/image.yml` | push 到 `main`（仅文档改动跳过）、推送 `v*` 标签、手动 | 构建多阶段镜像并推送到 GHCR：`latest`（main）、`sha-<短哈希>`、`v*` 对应版本号 |
+| `.github/workflows/ci.yml` | Pull Request、push 到 `main`（仅文档改动跳过）、手动 | 后端 pytest（临时 SQLite）；前端类型检查 + 生产构建；安卓单元测试；Docker 镜像构建 + 冒烟容器（健康检查、首页、登录态） |
+| `.github/workflows/image.yml` | push 到 `main`（仅文档改动或仅安卓改动跳过）、推送 `v*` 标签、手动 | 构建多阶段镜像并推送到 GHCR：`latest`（main）、`sha-<短哈希>`、`v*` 对应版本号 |
 
 两条流水线直接用内置 `GITHUB_TOKEN`，**无需配置任何 Secret**。回滚时把 `.env` 的 `APP_IMAGE` 改成目标 `sha-` 标签再 `docker compose up -d` 即可。
 
@@ -195,6 +195,16 @@ cd backend
 .venv/Scripts/python -m pytest -q -p no:cacheprovider
 ```
 
+安卓端（Android Studio 打开 `android/` 目录，或用 Gradle 命令行，需 JDK 25 与 Android SDK 37）：
+
+```bash
+cd android
+./gradlew testDebugUnitTest    # 单元测试
+./gradlew assembleDebug        # 构建 APK
+```
+
+安卓端与网页端共用同一个后端接口，首次启动在 App 内填写服务器地址并登录。
+
 ## 目录结构
 
 ```
@@ -215,12 +225,19 @@ frontend/
     views/             Timeline / Calendar / Settings / Login
     components/        EventFormDrawer / EventDetailDrawer / EventAttachments / AppShell
     api/ stores/ router/ utils/ types.ts
+android/
+  app/src/main/java/com/chenghuang/
+    data/              Retrofit 接口、持久化 Cookie、本地缓存与偏好
+    ui/                登录 / 时间线 / 月历 / 事件表单 / 设置（Jetpack Compose）
+    util/              日期格式化、重复规则、节气节日计算、图片压缩等
+    widget/            桌面小组件
+  app/src/test/        单元测试（JUnit）
 deploy/init-mysql57.sql  MySQL 初始化脚本
 .github/workflows/   CI（测试 + 构建冒烟）与镜像发布（GHCR）
 Dockerfile / docker-compose.yml / .env.example
 docs/implementation-plan.md  实施计划
 ```
 
-## 二期（安卓端）说明
+## 安卓端说明
 
-数据库已预留 `rev`、`edited_at`、`deleted_at`、`change_log`、`sync_ops`、`devices` 等同步所需字段。安卓端计划采用 Kotlin + Jetpack Compose，支持离线查看与记录，仅通过手动点击同步，不做安卓本地通知；项目一期未包含安卓端与同步接口实现。
+安卓端为 Kotlin + Jetpack Compose 应用，直接调用同一后端 API（Cookie 会话），支持时间线、月历、事件增改、附件、离线缓存与桌面小组件。数据库已预留 `rev`、`edited_at`、`deleted_at`、`change_log`、`sync_ops`、`devices` 等同步所需字段，供后续手动同步能力使用。新增跨端需求时，服务端/网页端改 `backend/`、`frontend/`，安卓端改 `android/`，同一次提交内完成。

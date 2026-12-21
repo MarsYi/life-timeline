@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">人生时间线</string>
+    <string name="widget_small_label">时间线 · 2×4</string>
+    <string name="widget_large_label">时间线 · 4×4</string>
+    <string name="widget_description">在桌面查看临近事件、节假日与节气倒计时</string>
+</resources>
