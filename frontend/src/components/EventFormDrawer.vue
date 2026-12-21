@@ -86,6 +86,25 @@ const repeatUnitLabel = computed(() => {
   return '年'
 })
 
+const quickTemplates = computed(() => {
+  const categoryId = (name: string) => props.categories.find((c) => c.name === name)?.id
+  return [
+    { key: 'id-card', label: '证件到期', title: '身份证到期', categoryId: categoryId('证件'), leadDays: 60 },
+    { key: 'medicine', label: '药品有效期', title: '药品有效期', categoryId: categoryId('药品'), leadDays: 30 },
+    { key: 'warranty', label: '家电/数码质保', title: '家电/数码质保', categoryId: categoryId('家电数码'), leadDays: 30 },
+  ].filter((t): t is { key: string; label: string; title: string; categoryId: string; leadDays: number } => !!t.categoryId)
+})
+
+function applyTemplate(t: { title: string; categoryId: string; leadDays: number }) {
+  form.title = t.title
+  form.category_id = t.categoryId
+  form.calendar_type = 'solar'
+  form.repeat_unit = 'none'
+  form.repeat_interval = 1
+  form.repeat_mode = 'fixed_schedule'
+  form.lead_days = t.leadDays
+}
+
 function reset() {
   form.title = ''
   form.category_id = props.categories[0]?.id || ''
@@ -275,6 +294,13 @@ async function submit() {
     <n-drawer-content :title="title" closable>
       <n-spin :show="loading">
         <n-form label-placement="top">
+          <n-form-item v-if="!isEdit && quickTemplates.length" label="常用模板">
+            <div class="flex flex-wrap gap-2">
+              <n-button v-for="t in quickTemplates" :key="t.key" size="small" secondary @click="applyTemplate(t)">
+                {{ t.label }}
+              </n-button>
+            </div>
+          </n-form-item>
           <n-form-item label="事件标题" required>
             <n-input v-model:value="form.title" placeholder="例如：爸爸生日、汽车保养、换身份证" maxlength="191" />
           </n-form-item>

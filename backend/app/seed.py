@@ -16,6 +16,8 @@ PRESET_CATEGORIES = [
     ("00000000-0000-4000-8000-000000000003", "车辆保养"),
     ("00000000-0000-4000-8000-000000000004", "纪念日"),
     ("00000000-0000-4000-8000-000000000005", "其他"),
+    ("00000000-0000-4000-8000-000000000006", "药品"),
+    ("00000000-0000-4000-8000-000000000007", "家电数码"),
 ]
 
 DEFAULT_SETTINGS = {
@@ -56,8 +58,9 @@ def get_json_setting(db: OrmSession, key: str, default):
 def seed_all(db: OrmSession) -> None:
     now = now_local()
     for idx, (cid, name) in enumerate(PRESET_CATEGORIES):
-        if not db.get(Category, cid):
-            db.add(Category(id=cid, name=name, sort_order=idx + 1, is_preset=True, created_at=now, updated_at=now))
+        if db.get(Category, cid) or db.query(Category).filter(Category.name == name).first():
+            continue
+        db.add(Category(id=cid, name=name, sort_order=idx + 1, is_preset=True, created_at=now, updated_at=now))
     for k, v in DEFAULT_SETTINGS.items():
         if not db.get(AppSetting, k):
             db.add(AppSetting(k=k, v=v, updated_at=now))
