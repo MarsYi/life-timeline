@@ -1,5 +1,13 @@
 package com.chenghuang.ui.settings
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -53,6 +62,7 @@ import com.chenghuang.ui.theme.LtInk2
 import com.chenghuang.ui.theme.LtLine
 import com.chenghuang.ui.theme.LtMuted
 import com.chenghuang.ui.theme.LtRed
+import com.chenghuang.util.Notifications
 import kotlinx.coroutines.delay
 
 @Composable
@@ -80,6 +90,41 @@ fun SettingsScreen(
 
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            val sent = Notifications.notifyTest(context)
+            Toast.makeText(
+                context,
+                if (sent) "已发送测试通知" else "通知未开启，请点击「通知设置」允许通知",
+                Toast.LENGTH_LONG,
+            ).show()
+        } else {
+            Toast.makeText(context, "未授予通知权限，请在系统设置中开启", Toast.LENGTH_LONG).show()
+        }
+    }
+    val onTestNotification: () -> Unit = {
+        when {
+            !Notifications.hasPermission(context) -> {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            !Notifications.areEnabled(context) -> {
+                Toast.makeText(context, "通知已被系统关闭，请在设置中开启", Toast.LENGTH_LONG).show()
+                openNotificationSettings(context)
+            }
+            else -> {
+                val sent = Notifications.notifyTest(context)
+                Toast.makeText(
+                    context,
+                    if (sent) "已发送测试通知" else "发送通知失败",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize().background(LtBg)) {
         Column(modifier = Modifier.padding(horizontal = 14.dp).padding(top = 6.dp)) {
@@ -149,6 +194,37 @@ fun SettingsScreen(
                 )
             }
 
+            // 系统通知
+            LtCard {
+                SectionTitle("系统通知")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "用于接收事件到期提醒。若发送测试通知后没有收到，请检查系统通知权限，以及小米手机的通知管理设置（允许通知、悬浮通知与锁屏通知）。",
+                    fontSize = 11.5.sp,
+                    color = LtFaint,
+                    lineHeight = 16.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onTestNotification,
+                        shape = ControlShape,
+                        border = BorderStroke(1.dp, LtLine),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).height(38.dp),
+                    ) { Text("发送测试通知", fontSize = 13.sp) }
+                    OutlinedButton(
+                        onClick = { openNotificationSettings(context) },
+                        shape = ControlShape,
+                        border = BorderStroke(1.dp, LtLine),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                        modifier = Modifier.weight(1f).height(38.dp),
+                    ) { Text("通知设置", fontSize = 13.sp) }
+                }
+            }
+
             // 修改密码
             ChangePasswordCard(
                 changing = state.changingPassword,
@@ -186,6 +262,24 @@ fun SettingsScreen(
         )
     }
 
+}
+
+private fun openNotificationSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    val started = runCatching {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+    if (!started) {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
 }
 
 @Composable

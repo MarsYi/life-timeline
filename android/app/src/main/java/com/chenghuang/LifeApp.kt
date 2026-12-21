@@ -11,6 +11,7 @@ import com.chenghuang.data.prefs.AppPrefs
 import com.chenghuang.data.remote.PersistentCookieJar
 import com.chenghuang.data.remote.buildOkHttpClient
 import com.chenghuang.data.repo.LifeRepository
+import com.chenghuang.util.Notifications
 import kotlinx.serialization.json.Json
 
 class AppContainer(context: Context) {
@@ -42,5 +43,6 @@ class LifeApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         SingletonImageLoader.setSafe { container.imageLoader }
+        Notifications.ensureChannel(this)
     }
 }
