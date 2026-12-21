@@ -47,6 +47,10 @@ interface CalendarEntry {
   isHoliday?: boolean
 }
 
+type TimelineRow =
+  | { kind: 'event'; key: string; sortDate: string; item: TimelineItem }
+  | { kind: 'calendar'; key: string; sortDate: string; entry: CalendarEntry }
+
 const HOLIDAY_VISIBLE_KEY = 'lt-calendar-holidays-visible'
 const calendarHighlights = ref<CalendarHighlights | null>(null)
 const showHolidays = ref(true)
@@ -110,6 +114,24 @@ const calendarEntries = computed<CalendarEntry[]>(() => {
   }
 
   return entries.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4)
+})
+
+const mergedRows = computed<TimelineRow[]>(() => {
+  const rows: TimelineRow[] = []
+  if (showHolidays.value && page.value === 1) {
+    for (const entry of calendarEntries.value) {
+      rows.push({ kind: 'calendar', key: `calendar-${entry.key}`, sortDate: entry.date, entry })
+    }
+  }
+  for (const item of items.value) {
+    rows.push({ kind: 'event', key: `event-${item.id}`, sortDate: item.sort_date, item })
+  }
+  return rows.sort((a, b) => {
+    const diff = a.sortDate.localeCompare(b.sortDate)
+    if (diff !== 0) return diff
+    if (a.kind === b.kind) return 0
+    return a.kind === 'event' ? -1 : 1
+  })
 })
 
 function toggleHolidays() {
@@ -260,12 +282,6 @@ onMounted(async () => {
         <p class="lt-page-sub">按到期日期排列的重要日子，点击查看详情与票据附件。</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <n-button size="large" secondary type="primary" :aria-pressed="showHolidays" @click="toggleHolidays">
-          <template #icon>
-            <AppIcon :name="showHolidays ? 'eye-off' : 'eye'" :size="16" />
-          </template>
-          {{ showHolidays ? '隐藏节假日' : '显示节假日' }}
-        </n-button>
         <n-button type="primary" size="large" @click="openForm">
           <template #icon>
             <AppIcon name="plus" :size="16" />
@@ -327,19 +343,31 @@ onMounted(async () => {
         >
           <div class="flex-1">
             <div class="lt-eyebrow !text-[10px] mb-3.5">{{ statsCaption }}</div>
-            <div class="grid grid-cols-3 lg:grid-cols-1 gap-4">
-              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                <span class="text-[12px] text-muted">已逾期</span>
-                <span class="lt-num text-[20px] leading-none" :class="stats.overdue ? 'text-danger' : 'text-faint'">{{ stats.overdue }}</span>
+            <div class="flex items-center gap-2.5">
+              <div class="grid grid-cols-3 lg:grid-cols-1 gap-4 flex-1 min-w-0">
+                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                  <span class="text-[12px] text-muted">已逾期</span>
+                  <span class="lt-num text-[20px] leading-none" :class="stats.overdue ? 'text-danger' : 'text-faint'">{{ stats.overdue }}</span>
+                </div>
+                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                  <span class="text-[12px] text-muted">即将到期</span>
+                  <span class="lt-num text-[20px] leading-none" :class="stats.soon ? 'text-amber' : 'text-faint'">{{ stats.soon }}</span>
+                </div>
+                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                  <span class="text-[12px] text-muted">已完成</span>
+                  <span class="lt-num text-[20px] leading-none text-ink">{{ stats.done }}</span>
+                </div>
               </div>
-              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                <span class="text-[12px] text-muted">即将到期</span>
-                <span class="lt-num text-[20px] leading-none" :class="stats.soon ? 'text-amber' : 'text-faint'">{{ stats.soon }}</span>
-              </div>
-              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                <span class="text-[12px] text-muted">已完成</span>
-                <span class="lt-num text-[20px] leading-none text-ink">{{ stats.done }}</span>
-              </div>
+              <button
+                type="button"
+                class="lt-eye-btn"
+                :aria-pressed="showHolidays"
+                :aria-label="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
+                :title="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
+                @click="toggleHolidays"
+              >
+                <AppIcon :name="showHolidays ? 'eye' : 'eye-off'" :size="14" />
+              </button>
             </div>
           </div>
           <button
@@ -350,78 +378,6 @@ onMounted(async () => {
             查看详情
             <AppIcon name="arrow-right" :size="14" />
           </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- calendar highlights -->
-    <section v-if="showHolidays && calendarEntries.length" class="lt-rise space-y-2.5">
-      <div class="flex items-center gap-2 px-0.5">
-        <span class="w-[3px] h-[13px] rounded-full bg-accent" />
-        <span class="text-[12px] font-medium text-ink">日历提醒</span>
-        <span class="text-[11.5px] text-faint">周末、二十四节气与临近节日</span>
-      </div>
-
-      <div
-        v-for="entry in calendarEntries"
-        :key="entry.key"
-        class="grid grid-cols-[50px_14px_minmax(0,1fr)] sm:grid-cols-[88px_24px_minmax(0,1fr)] gap-x-2 sm:gap-x-4"
-      >
-        <div class="pt-3 sm:pt-3.5 sm:pr-1 sm:text-right">
-          <div class="lt-mono text-[10.5px] text-faint leading-none">{{ entry.date.slice(0, 7) }}</div>
-          <div class="lt-num text-[21px] sm:text-[23px] font-medium text-ink-2 leading-none mt-1.5">
-            {{ entry.date.slice(8, 10) }}
-          </div>
-          <div class="text-[11px] text-faint mt-1.5">{{ weekdayOf(entry.date) }}</div>
-        </div>
-
-        <div class="relative flex justify-center">
-          <span
-            class="absolute top-0 left-1/2 -translate-x-1/2 w-px bg-line"
-            :class="entry.key === calendarEntries[calendarEntries.length - 1].key ? 'h-[28px]' : 'bottom-[-10px]'"
-          />
-          <span
-            class="relative z-10 mt-[17px] w-[9px] h-[9px] rounded-full ring-4 ring-bg shrink-0 border-2"
-            :style="{ borderColor: entry.color, backgroundColor: 'var(--lt-surface)' }"
-          />
-        </div>
-
-        <div class="lt-card lt-hint-row flex items-center gap-3 sm:gap-3.5 px-3.5 sm:px-4 py-3 min-w-0">
-          <span
-            class="w-9 h-9 rounded-[11px] border flex items-center justify-center shrink-0"
-            :style="{ color: entry.color, backgroundColor: entry.bg, borderColor: entry.border }"
-          >
-            <AppIcon :name="entry.icon" :size="17" />
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-2 flex-wrap">
-              <h3 class="text-[14.5px] sm:text-[15px] font-semibold tracking-[-0.01em] text-ink leading-tight">
-                {{ entry.title }}
-              </h3>
-              <span
-                class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none border"
-                :style="{ color: entry.color, backgroundColor: entry.bg, borderColor: entry.border }"
-              >
-                {{ entry.kind }}
-              </span>
-              <span
-                v-if="entry.isHoliday"
-                class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none text-success bg-[#EDF4E8] border border-[#D5E4CC]"
-              >
-                放假
-              </span>
-            </div>
-            <div class="mt-1.5 text-[12px] text-muted leading-snug">{{ entry.detail }}</div>
-          </div>
-          <div class="shrink-0 text-right leading-none pr-0.5">
-            <template v-if="entry.days_until === 0">
-              <span class="text-[14px] font-medium" :style="{ color: entry.color }">今天</span>
-            </template>
-            <template v-else>
-              <span class="lt-num text-[21px] font-medium" :style="{ color: entry.color }">{{ entry.days_until }}</span>
-              <span class="text-[11px] text-muted ml-1">天后</span>
-            </template>
-          </div>
         </div>
       </div>
     </section>
@@ -486,119 +442,189 @@ onMounted(async () => {
 
     <!-- list -->
     <n-spin :show="loading">
-      <div v-if="items.length" class="space-y-3">
-        <div
-          v-for="(item, idx) in items"
-          :key="item.id"
-          class="grid grid-cols-[50px_14px_minmax(0,1fr)] sm:grid-cols-[88px_24px_minmax(0,1fr)] gap-x-2 sm:gap-x-4"
-          :class="idx < 8 ? 'lt-rise' : ''"
-          :style="idx < 8 ? { animationDelay: `${idx * 28}ms` } : undefined"
-        >
-          <!-- date -->
-          <div class="pt-4 sm:pt-[18px] sm:pr-1 sm:text-right">
-            <div class="lt-mono text-[10.5px] text-faint leading-none">{{ item.sort_date.slice(0, 7) }}</div>
-            <div class="lt-num text-[24px] sm:text-[26px] font-medium text-ink leading-none mt-1.5">
-              {{ item.sort_date.slice(8, 10) }}
-            </div>
-            <div class="text-[11px] text-faint mt-1.5">{{ weekdayOf(item.sort_date) }}</div>
-          </div>
-
-          <!-- rail -->
-          <div class="relative flex justify-center">
-            <span
-              class="absolute top-0 left-1/2 -translate-x-1/2 w-px bg-line"
-              :class="idx === items.length - 1 ? 'h-[36px]' : 'bottom-[-12px]'"
-            />
-            <span
-              class="relative z-10 mt-[21px] w-[9px] h-[9px] rounded-full ring-4 ring-bg shrink-0"
-              :style="{ backgroundColor: statusMeta(item).color }"
-            />
-          </div>
-
-          <!-- card -->
-          <div
-            class="lt-card lt-row-card cursor-pointer p-4 sm:p-[18px] min-w-0"
-            @click="openItem(item)"
-          >
-            <div class="flex gap-3.5 sm:gap-4">
-              <CategoryBadge
-                variant="tile"
-                size="lg"
-                :category-id="item.category_id"
-                :name="item.category_name"
-                class="mt-0.5"
-              />
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <h3
-                    class="text-[15px] sm:text-[16px] font-semibold tracking-[-0.01em] text-ink break-words"
-                    :class="{ 'line-through !text-muted': item.archived }"
-                  >
-                    {{ item.title }}
-                  </h3>
-                  <span :class="statusClass(item.archived ? 'completed' : item.status)">
-                    {{ item.archived ? '已完成' : statusMeta(item).label }}
-                  </span>
+      <div class="space-y-3">
+        <div v-if="mergedRows.length" class="space-y-3">
+          <template v-for="(row, idx) in mergedRows" :key="row.key">
+            <div
+              v-if="row.kind === 'event'"
+              class="grid grid-cols-[50px_14px_minmax(0,1fr)] sm:grid-cols-[88px_24px_minmax(0,1fr)] gap-x-2 sm:gap-x-4"
+              :class="idx < 8 ? 'lt-rise' : ''"
+              :style="idx < 8 ? { animationDelay: `${idx * 28}ms` } : undefined"
+            >
+              <!-- date -->
+              <div class="pt-4 sm:pt-[18px] sm:pr-1 sm:text-right">
+                <div class="lt-mono text-[10.5px] text-faint leading-none">{{ row.item.sort_date.slice(0, 7) }}</div>
+                <div class="lt-num text-[24px] sm:text-[26px] font-medium text-ink leading-none mt-1.5">
+                  {{ row.item.sort_date.slice(8, 10) }}
                 </div>
-
-                <div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted">
-                  <span class="font-medium" :style="{ color: categoryColor(item) }">{{ item.category_name }}</span>
-                  <span class="text-faint">·</span>
-                  <span class="lt-mono text-[11.5px]">到期 {{ item.next_due_date }}</span>
-                  <template v-if="item.lunar_label">
-                    <span class="text-faint">·</span>
-                    <span>{{ item.lunar_label }}</span>
-                  </template>
-                  <template v-if="!item.archived && eventDays(item)">
-                    <span class="text-faint">·</span>
-                    <span class="font-medium" :style="{ color: statusMeta(item).color }">{{ eventDays(item) }}</span>
-                  </template>
-                  <template v-if="item.last_completed_at && eventDaysSince(item) !== null">
-                    <span class="text-faint">·</span>
-                    <span>上次完成后已过 <span class="font-medium text-ink">{{ eventDaysSince(item) }} 天</span></span>
-                  </template>
-                </div>
-
-                <p v-if="item.note" class="text-[13px] text-muted mt-2.5 line-clamp-2 leading-relaxed">
-                  {{ item.note }}
-                </p>
-
-                <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-faint">
-                  <span class="inline-flex items-center gap-1.5">
-                    <AppIcon name="layers" :size="13" />
-                    {{ item.repeat_label }}
-                  </span>
-                  <span class="inline-flex items-center gap-1.5">
-                    <AppIcon name="image" :size="13" />
-                    {{ item.attachment_count ? `${item.attachment_count} 张票据附件` : '暂无附件' }}
-                  </span>
-                </div>
+                <div class="text-[11px] text-faint mt-1.5">{{ weekdayOf(row.item.sort_date) }}</div>
               </div>
 
-              <div v-if="item.cover_thumb_url" class="shrink-0 hidden sm:block">
-                <img
-                  :src="item.cover_thumb_url"
-                  alt=""
-                  class="w-[64px] h-[64px] rounded-[10px] object-cover border border-line bg-surface-soft"
+              <!-- rail -->
+              <div class="relative flex justify-center">
+                <span
+                  class="absolute top-0 left-1/2 -translate-x-1/2 w-px bg-line"
+                  :class="idx === mergedRows.length - 1 ? 'h-[36px]' : 'bottom-[-12px]'"
+                />
+                <span
+                  class="relative z-10 mt-[21px] w-[9px] h-[9px] rounded-full ring-4 ring-bg shrink-0"
+                  :style="{ backgroundColor: statusMeta(row.item).color }"
                 />
               </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      <div v-else-if="!loading" class="lt-card py-16 px-6 flex flex-col items-center text-center">
-        <div class="w-11 h-11 rounded-full border border-line flex items-center justify-center text-faint">
-          <AppIcon name="calendar" :size="20" />
-        </div>
-        <div class="mt-4 text-[15px] font-medium text-ink">还没有事件记录</div>
-        <p class="mt-1.5 text-[13px] text-muted">先添加一个重要日子，它会出现在时间线上。</p>
-        <n-button class="mt-5" type="primary" @click="openForm">
-          <template #icon>
-            <AppIcon name="plus" :size="16" />
+              <!-- card -->
+              <div
+                class="lt-card lt-row-card cursor-pointer p-4 sm:p-[18px] min-w-0"
+                @click="openItem(row.item)"
+              >
+                <div class="flex gap-3.5 sm:gap-4">
+                  <CategoryBadge
+                    variant="tile"
+                    size="lg"
+                    :category-id="row.item.category_id"
+                    :name="row.item.category_name"
+                    class="mt-0.5"
+                  />
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <h3
+                        class="text-[15px] sm:text-[16px] font-semibold tracking-[-0.01em] text-ink break-words"
+                        :class="{ 'line-through !text-muted': row.item.archived }"
+                      >
+                        {{ row.item.title }}
+                      </h3>
+                      <span :class="statusClass(row.item.archived ? 'completed' : row.item.status)">
+                        {{ row.item.archived ? '已完成' : statusMeta(row.item).label }}
+                      </span>
+                    </div>
+
+                    <div class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted">
+                      <span class="font-medium" :style="{ color: categoryColor(row.item) }">{{ row.item.category_name }}</span>
+                      <span class="text-faint">·</span>
+                      <span class="lt-mono text-[11.5px]">到期 {{ row.item.next_due_date }}</span>
+                      <template v-if="row.item.lunar_label">
+                        <span class="text-faint">·</span>
+                        <span>{{ row.item.lunar_label }}</span>
+                      </template>
+                      <template v-if="!row.item.archived && eventDays(row.item)">
+                        <span class="text-faint">·</span>
+                        <span class="font-medium" :style="{ color: statusMeta(row.item).color }">{{ eventDays(row.item) }}</span>
+                      </template>
+                      <template v-if="row.item.last_completed_at && eventDaysSince(row.item) !== null">
+                        <span class="text-faint">·</span>
+                        <span>上次完成后已过 <span class="font-medium text-ink">{{ eventDaysSince(row.item) }} 天</span></span>
+                      </template>
+                    </div>
+
+                    <p v-if="row.item.note" class="text-[13px] text-muted mt-2.5 line-clamp-2 leading-relaxed">
+                      {{ row.item.note }}
+                    </p>
+
+                    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-faint">
+                      <span class="inline-flex items-center gap-1.5">
+                        <AppIcon name="layers" :size="13" />
+                        {{ row.item.repeat_label }}
+                      </span>
+                      <span class="inline-flex items-center gap-1.5">
+                        <AppIcon name="image" :size="13" />
+                        {{ row.item.attachment_count ? `${row.item.attachment_count} 张票据附件` : '暂无附件' }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div v-if="row.item.cover_thumb_url" class="shrink-0 hidden sm:block">
+                    <img
+                      :src="row.item.cover_thumb_url"
+                      alt=""
+                      class="w-[64px] h-[64px] rounded-[10px] object-cover border border-line bg-surface-soft"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-else
+              class="grid grid-cols-[50px_14px_minmax(0,1fr)] sm:grid-cols-[88px_24px_minmax(0,1fr)] gap-x-2 sm:gap-x-4"
+              :class="idx < 8 ? 'lt-rise' : ''"
+              :style="idx < 8 ? { animationDelay: `${idx * 28}ms` } : undefined"
+            >
+              <!-- date -->
+              <div class="pt-3 sm:pt-[14px] sm:pr-1 sm:text-right">
+                <div class="lt-mono text-[10.5px] text-faint leading-none">{{ row.entry.date.slice(0, 7) }}</div>
+                <div class="lt-num text-[24px] sm:text-[26px] font-medium text-ink-2 leading-none mt-1.5">
+                  {{ row.entry.date.slice(8, 10) }}
+                </div>
+                <div class="text-[11px] text-faint mt-1.5">{{ weekdayOf(row.entry.date) }}</div>
+              </div>
+
+              <!-- rail -->
+              <div class="relative flex justify-center">
+                <span
+                  class="absolute top-0 left-1/2 -translate-x-1/2 w-px bg-line"
+                  :class="idx === mergedRows.length - 1 ? 'h-[36px]' : 'bottom-[-12px]'"
+                />
+                <span
+                  class="relative z-10 mt-[17px] w-[9px] h-[9px] rounded-full ring-4 ring-bg shrink-0 border-2"
+                  :style="{ borderColor: row.entry.color, backgroundColor: 'var(--lt-surface)' }"
+                />
+              </div>
+
+              <!-- card -->
+              <div class="lt-card lt-hint-row flex items-center gap-3 sm:gap-3.5 px-3.5 sm:px-4 py-3 min-w-0">
+                <span
+                  class="w-9 h-9 rounded-[11px] border flex items-center justify-center shrink-0"
+                  :style="{ color: row.entry.color, backgroundColor: row.entry.bg, borderColor: row.entry.border }"
+                >
+                  <AppIcon :name="row.entry.icon" :size="17" />
+                </span>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-[14.5px] sm:text-[15px] font-semibold tracking-[-0.01em] text-ink leading-tight">
+                      {{ row.entry.title }}
+                    </h3>
+                    <span
+                      class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none border"
+                      :style="{ color: row.entry.color, backgroundColor: row.entry.bg, borderColor: row.entry.border }"
+                    >
+                      {{ row.entry.kind }}
+                    </span>
+                    <span
+                      v-if="row.entry.isHoliday"
+                      class="inline-flex items-center h-[19px] px-1.5 rounded-[5px] text-[10.5px] font-medium leading-none text-success bg-[#EDF4E8] border border-[#D5E4CC]"
+                    >
+                      放假
+                    </span>
+                  </div>
+                  <div class="mt-1.5 text-[12px] text-muted leading-snug">{{ row.entry.detail }}</div>
+                </div>
+                <div class="shrink-0 text-right leading-none pr-0.5">
+                  <template v-if="row.entry.days_until === 0">
+                    <span class="text-[14px] font-medium" :style="{ color: row.entry.color }">今天</span>
+                  </template>
+                  <template v-else>
+                    <span class="lt-num text-[21px] font-medium" :style="{ color: row.entry.color }">{{ row.entry.days_until }}</span>
+                    <span class="text-[11px] text-muted ml-1">天后</span>
+                  </template>
+                </div>
+              </div>
+            </div>
           </template>
-          新建事件
-        </n-button>
+        </div>
+
+        <div v-if="!loading && !items.length" class="lt-card py-16 px-6 flex flex-col items-center text-center">
+          <div class="w-11 h-11 rounded-full border border-line flex items-center justify-center text-faint">
+            <AppIcon name="calendar" :size="20" />
+          </div>
+          <div class="mt-4 text-[15px] font-medium text-ink">还没有事件记录</div>
+          <p class="mt-1.5 text-[13px] text-muted">先添加一个重要日子，它会出现在时间线上。</p>
+          <n-button class="mt-5" type="primary" @click="openForm">
+            <template #icon>
+              <AppIcon name="plus" :size="16" />
+            </template>
+            新建事件
+          </n-button>
+        </div>
       </div>
     </n-spin>
 
