@@ -181,3 +181,34 @@ export interface HolidayItem {
   is_off_day: boolean
   year: number
 }
+
+export interface CalendarWeekendHighlight {
+  start_date: string
+  end_date: string
+  days_until: number
+  is_weekend: boolean
+  weekday: string
+}
+
+export interface CalendarTermHighlight {
+  name: string
+  date: string
+  days_until: number
+  weekday: string
+}
+
+export interface CalendarFestivalHighlight {
+  name: string
+  date: string
+  end_date: string | null
+  is_holiday: boolean
+  days_until: number
+  weekday: string
+}
+
+export interface CalendarHighlights {
+  today: string
+  weekend: CalendarWeekendHighlight
+  solar_terms: CalendarTermHighlight[]
+  festivals: CalendarFestivalHighlight[]
+}

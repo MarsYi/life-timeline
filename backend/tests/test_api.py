@@ -429,5 +429,9 @@ def test_holiday_import_and_calendar(auth_client):
     assert day["holidays"][0]["is_off_day"] is True
     status = c.get("/api/holidays/status").json()
     assert status["logs"] and status["logs"][0]["status"] == "success"
+    upcoming = c.get("/api/holidays/upcoming").json()
+    assert 0 <= upcoming["weekend"]["days_until"] <= 5
+    assert upcoming["solar_terms"] and upcoming["solar_terms"][0]["days_until"] >= 0
+    assert upcoming["festivals"] and all(f["days_until"] >= 0 for f in upcoming["festivals"])
     r = c.post("/api/holidays/import", json={"raw_json": "not json"}, headers=CSRF)
     assert r.status_code == 422

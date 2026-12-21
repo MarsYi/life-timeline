@@ -1,6 +1,7 @@
 import { http } from './http'
 import type {
   Attachment,
+  CalendarHighlights,
   CalendarResponse,
   Category,
   EventItem,
@@ -80,6 +81,7 @@ export const holidayApi = {
     http
       .get<{ last_sync: string; logs: HolidaySyncLogItem[] }>('/holidays/status')
       .then((r) => r.data),
+  upcoming: () => http.get<CalendarHighlights>('/holidays/upcoming').then((r) => r.data),
   sync: (years?: string) =>
     http
       .post<{ results: any[]; last_sync: string }>('/holidays/sync', null, { params: years ? { years } : undefined })

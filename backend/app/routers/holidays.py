@@ -9,9 +9,15 @@ from ..schemas import HolidayImportIn
 from ..security import get_current_user
 from ..seed import get_setting
 from ..services import holiday_sync
+from ..services.calendar_highlights import build_calendar_highlights
 from ..timeutil import today_local
 
 router = APIRouter(prefix="/holidays", tags=["holidays"], dependencies=[Depends(get_current_user)])
+
+
+@router.get("/upcoming")
+def upcoming_holidays(db: OrmSession = Depends(get_db)):
+    return build_calendar_highlights(db)
 
 
 @router.get("")
