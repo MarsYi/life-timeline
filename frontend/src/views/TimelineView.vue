@@ -59,7 +59,7 @@ const calendarEntries = computed<CalendarEntry[]>(() => {
   entries.push({
     key: 'weekend',
     date: wd.is_weekend ? h.today : wd.start_date,
-    title: wd.is_weekend ? '周末进行中' : '周末',
+    title: wd.is_weekend ? '周末进行中' : '周末休息',
     kind: '周末',
     detail: `${wd.start_date.slice(5)} 周六 ~ ${wd.end_date.slice(5)} 周日`,
     days_until: wd.days_until,
@@ -98,7 +98,7 @@ const calendarEntries = computed<CalendarEntry[]>(() => {
       title: f.name,
       kind: '节日',
       detail: f.is_holiday && f.end_date && f.end_date !== f.date
-        ? `放假 ${f.date.slice(5)} ~ ${f.end_date.slice(5)} · ${f.weekday}`
+        ? `${f.date.slice(5)} ~ ${f.end_date.slice(5)} · ${f.weekday}`
         : `${f.date.slice(5)} · ${f.weekday}`,
       days_until: f.days_until,
       color: '#B4532F',
@@ -260,7 +260,7 @@ onMounted(async () => {
         <p class="lt-page-sub">按到期日期排列的重要日子，点击查看详情与票据附件。</p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
-        <n-button size="large" secondary :aria-pressed="showHolidays" @click="toggleHolidays">
+        <n-button size="large" secondary type="primary" :aria-pressed="showHolidays" @click="toggleHolidays">
           <template #icon>
             <AppIcon :name="showHolidays ? 'eye-off' : 'eye'" :size="16" />
           </template>
