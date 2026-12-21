@@ -5,7 +5,6 @@ import com.chenghuang.data.model.Attachment
 import com.chenghuang.data.model.CalendarHighlights
 import com.chenghuang.data.model.CalendarResponse
 import com.chenghuang.data.model.Category
-import com.chenghuang.data.model.CategoryRequest
 import com.chenghuang.data.model.ChangePasswordRequest
 import com.chenghuang.data.model.CompleteRequest
 import com.chenghuang.data.model.EventItem
@@ -269,14 +268,6 @@ class LifeRepository(
             }
             throw e
         }
-    }
-
-    suspend fun createCategory(name: String): Category = call { it.createCategory(CategoryRequest(name)) }
-
-    suspend fun renameCategory(id: String, name: String): Category = call { it.updateCategory(id, CategoryRequest(name)) }
-
-    suspend fun deleteCategory(id: String) {
-        call { it.deleteCategory(id) }
     }
 
     // ---------- 日历 / 节假日 ----------

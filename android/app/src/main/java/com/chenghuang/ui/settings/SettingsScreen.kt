@@ -16,14 +16,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,15 +38,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.chenghuang.data.model.Category
 import com.chenghuang.data.model.User
-import com.chenghuang.ui.components.CardShape
 import com.chenghuang.ui.components.CompactTextField
 import com.chenghuang.ui.components.ConfirmDialog
 import com.chenghuang.ui.components.ControlShape
-import com.chenghuang.ui.components.ErrorBanner
 import com.chenghuang.ui.components.LtCard
-import com.chenghuang.ui.components.SoftChip
 import com.chenghuang.ui.components.formatFullTime
 import com.chenghuang.ui.theme.LtAccent
 import com.chenghuang.ui.theme.LtAccentSoft
@@ -59,8 +53,6 @@ import com.chenghuang.ui.theme.LtInk2
 import com.chenghuang.ui.theme.LtLine
 import com.chenghuang.ui.theme.LtMuted
 import com.chenghuang.ui.theme.LtRed
-import com.chenghuang.ui.theme.LtSurface
-import com.chenghuang.util.fmtDateTime
 import kotlinx.coroutines.delay
 
 @Composable
@@ -77,7 +69,6 @@ fun SettingsScreen(
     LaunchedEffect(refreshSignal) {
         if (refreshSignal > 0) {
             vm.start()
-            vm.loadCategories()
         }
     }
     LaunchedEffect(state.message) {
@@ -89,11 +80,6 @@ fun SettingsScreen(
 
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearCache by remember { mutableStateOf(false) }
-    var addOpen by remember { mutableStateOf(false) }
-    var addName by remember { mutableStateOf("") }
-    var renameTarget by remember { mutableStateOf<Category?>(null) }
-    var renameName by remember { mutableStateOf("") }
-    var deleteTarget by remember { mutableStateOf<Category?>(null) }
 
     Column(modifier = modifier.fillMaxSize().background(LtBg)) {
         Column(modifier = Modifier.padding(horizontal = 14.dp).padding(top = 6.dp)) {
@@ -163,57 +149,6 @@ fun SettingsScreen(
                 )
             }
 
-            // 分类管理
-            LtCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SectionTitle("分类管理")
-                        Spacer(Modifier.height(1.dp))
-                        Text("预置分类（生日、证件、车辆保养、纪念日、其他、药品、家电数码、健康医疗、居家生活、工作学习）可改名但不可删除；分类下仍有事件时无法删除。", fontSize = 11.5.sp, color = LtFaint, lineHeight = 16.sp)
-                    }
-                    TextButton(
-                        onClick = {
-                            addName = ""
-                            addOpen = true
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(30.dp),
-                    ) { Text("添加", fontSize = 12.5.sp, color = LtAccent, fontWeight = FontWeight.Medium) }
-                }
-                Spacer(Modifier.height(5.dp))
-                val cErr = state.categoriesError
-                if (cErr != null) {
-                    ErrorBanner(text = cErr, onRetry = { vm.loadCategories() })
-                    Spacer(Modifier.height(8.dp))
-                }
-                if (state.categoriesLoading && state.categories.isEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(color = LtAccent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("加载分类中…", fontSize = 12.sp, color = LtMuted)
-                    }
-                } else if (state.categories.isEmpty()) {
-                    Text("还没有分类，点击右上角「添加」创建。", fontSize = 12.sp, color = LtFaint, modifier = Modifier.padding(vertical = 6.dp))
-                } else {
-                    state.categories.forEachIndexed { index, cat ->
-                        if (index > 0) HorizontalDivider(color = LtLine.copy(alpha = 0.7f))
-                        CategoryRow(
-                            category = cat,
-                            busy = state.busyCategoryId == cat.id,
-                            onRename = {
-                                renameName = cat.name
-                                renameTarget = cat
-                            },
-                            onDelete = { deleteTarget = cat },
-                        )
-                    }
-                }
-            }
-
             // 修改密码
             ChangePasswordCard(
                 changing = state.changingPassword,
@@ -251,87 +186,6 @@ fun SettingsScreen(
         )
     }
 
-    if (addOpen) {
-        AlertDialog(
-            onDismissRequest = { if (!state.addingCategory) addOpen = false },
-            containerColor = LtSurface,
-            shape = CardShape,
-            title = { Text("添加分类", fontWeight = FontWeight.SemiBold, fontSize = 16.sp) },
-            text = {
-                Column {
-                    CompactTextField(
-                        value = addName,
-                        onValueChange = { addName = it },
-                        placeholder = "分类名称，例如：保险",
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        height = 42,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.addCategory(addName) {
-                            addOpen = false
-                            addName = ""
-                        }
-                    },
-                    enabled = !state.addingCategory && addName.isNotBlank(),
-                ) { Text(if (state.addingCategory) "添加中…" else "添加", color = LtAccent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { addOpen = false }, enabled = !state.addingCategory) { Text("取消", color = LtMuted) }
-            },
-        )
-    }
-
-    val rt = renameTarget
-    if (rt != null) {
-        AlertDialog(
-            onDismissRequest = { if (state.busyCategoryId == null) renameTarget = null },
-            containerColor = LtSurface,
-            shape = CardShape,
-            title = { Text("重命名分类", fontWeight = FontWeight.SemiBold, fontSize = 16.sp) },
-            text = {
-                CompactTextField(
-                    value = renameName,
-                    onValueChange = { renameName = it },
-                    placeholder = "新的分类名称",
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 42,
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        vm.renameCategory(rt.id, renameName) { renameTarget = null }
-                    },
-                    enabled = state.busyCategoryId == null && renameName.isNotBlank(),
-                ) { Text(if (state.busyCategoryId == rt.id) "保存中…" else "保存", color = LtAccent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { renameTarget = null }, enabled = state.busyCategoryId == null) { Text("取消", color = LtMuted) }
-            },
-        )
-    }
-
-    val dt = deleteTarget
-    if (dt != null) {
-        ConfirmDialog(
-            title = "删除分类",
-            message = "确定删除分类「${dt.name}」吗？如果该分类下还有事件，服务端会拒绝删除。",
-            confirmText = "删除",
-            danger = true,
-            loading = state.busyCategoryId == dt.id,
-            onConfirm = {
-                deleteTarget = null
-                vm.deleteCategory(dt.id)
-            },
-            onDismiss = { deleteTarget = null },
-        )
-    }
 }
 
 @Composable
@@ -352,48 +206,6 @@ private fun InfoLine(label: String, value: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-    }
-}
-
-@Composable
-private fun CategoryRow(
-    category: Category,
-    busy: Boolean,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = category.name,
-            fontSize = 13.5.sp,
-            color = LtInk,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        if (category.isPreset) {
-            SoftChip("预置", color = LtMuted, bg = Color(0xFFF1F1EE))
-            Spacer(Modifier.width(3.dp))
-        }
-        if (busy) {
-            CircularProgressIndicator(color = LtAccent, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
-        } else {
-            TextButton(
-                onClick = onRename,
-                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
-                modifier = Modifier.height(28.dp),
-            ) { Text("改名", fontSize = 12.sp, color = LtAccent) }
-            if (!category.isPreset) {
-                TextButton(
-                    onClick = onDelete,
-                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
-                    modifier = Modifier.height(28.dp),
-                ) { Text("删除", fontSize = 12.sp, color = LtRed) }
-            }
-        }
     }
 }
 

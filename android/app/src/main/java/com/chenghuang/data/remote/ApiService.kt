@@ -4,8 +4,6 @@ import com.chenghuang.data.model.AttachmentsResponse
 import com.chenghuang.data.model.CalendarHighlights
 import com.chenghuang.data.model.CalendarResponse
 import com.chenghuang.data.model.CategoriesResponse
-import com.chenghuang.data.model.Category
-import com.chenghuang.data.model.CategoryRequest
 import com.chenghuang.data.model.ChangePasswordRequest
 import com.chenghuang.data.model.CompleteRequest
 import com.chenghuang.data.model.EventItem
@@ -82,15 +80,6 @@ interface ApiService {
 
     @GET("categories")
     suspend fun categories(): CategoriesResponse
-
-    @POST("categories")
-    suspend fun createCategory(@Body body: CategoryRequest): Category
-
-    @PUT("categories/{id}")
-    suspend fun updateCategory(@Path("id") id: String, @Body body: CategoryRequest): Category
-
-    @DELETE("categories/{id}")
-    suspend fun deleteCategory(@Path("id") id: String): SimpleResponse
 
     @GET("calendar")
     suspend fun calendar(@Query("year") year: Int, @Query("month") month: Int): CalendarResponse

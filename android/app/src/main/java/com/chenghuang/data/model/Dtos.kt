@@ -33,9 +33,6 @@ data class Category(
 data class CategoriesResponse(val items: List<Category> = emptyList())
 
 @Serializable
-data class CategoryRequest(val name: String, @SerialName("sort_order") val sortOrder: Int? = null)
-
-@Serializable
 data class Attachment(
     val id: String,
     @SerialName("event_id") val eventId: String = "",
