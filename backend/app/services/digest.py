@@ -9,7 +9,7 @@ from ..config import settings
 from ..models import Event, Holiday, NotificationLog
 from ..seed import get_setting, set_setting
 from ..timeutil import now_local, today_local
-from .event_rules import project_event
+from .event_rules import effective_due_date, project_event
 from .feishu import build_card, send_webhook
 
 
@@ -66,7 +66,7 @@ def collect_digest(db: OrmSession, today: date | None = None) -> dict:
             "id": ev.id,
             "title": ev.title,
             "category_name": ev.category.name if ev.category else "",
-            "next_due_date": ev.next_due_date.isoformat(),
+            "next_due_date": effective_due_date(ev, today).isoformat(),
             "days": days,
             "lead_days": ev.lead_days,
         }

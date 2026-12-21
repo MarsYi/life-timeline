@@ -111,6 +111,18 @@ def test_event_lifecycle(auth_client):
     assert r.status_code == 200
     assert date.fromisoformat(r.json()["next_due_date"]) == date(due.year + 1, due.month, due.day)
 
+    # 纪念日：录入的是最初发生的日期，自动滚到下一个周年日提醒，不显示逾期
+    original = today - timedelta(days=200)
+    rolled = date(original.year + 1, original.month, original.day)
+    r = c.post("/api/events", json={
+        "title": "结婚纪念日", "category_id": BIRTHDAY, "next_due_date": original.isoformat(),
+        "repeat_unit": "year", "repeat_interval": 1, "repeat_mode": "fixed_schedule", "lead_days": 7,
+    }, headers=CSRF)
+    assert r.status_code == 201, r.text
+    anniv = r.json()
+    assert anniv["next_due_date"] == rolled.isoformat()
+    assert anniv["status"] != "overdue" and anniv["days_until"] == (rolled - today).days
+
     # 完成后推进的月周期保养
     r = c.post("/api/events", json={
         "title": "汽车保养", "category_id": CAR, "next_due_date": today.isoformat(),

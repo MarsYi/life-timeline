@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session as OrmSession
 from ..models import Event, EventAttachment, EventLog, Holiday
 from ..timeutil import today_local
 from .attachment_service import serialize_attachment
-from .event_rules import project_event, repeat_label
+from .event_rules import effective_due_date, project_event, repeat_label
 from .lunar import lunar_label
 from .recurrence import occurrences_between
 
@@ -30,6 +30,7 @@ def searchable_text(event: Event) -> str:
 
 def card_fields(event: Event, today: date) -> dict:
     due = project_event(event, today)
+    due_date = effective_due_date(event, today)
     cat = event.category
     return {
         "id": event.id,
@@ -41,7 +42,7 @@ def card_fields(event: Event, today: date) -> dict:
         "lunar_day": event.lunar_day,
         "lunar_is_leap": bool(event.lunar_is_leap),
         "lunar_label": event_lunar_label(event),
-        "next_due_date": event.next_due_date.isoformat(),
+        "next_due_date": due_date.isoformat(),
         "repeat_unit": event.repeat_unit,
         "repeat_interval": event.repeat_interval,
         "repeat_mode": event.repeat_mode,
@@ -116,10 +117,12 @@ def query_events(
         query = query.filter(Event.archived.is_(False))
     if category_id:
         query = query.filter(Event.category_id == category_id)
-    rows = query.order_by(Event.archived.asc(), Event.next_due_date.asc(), Event.created_at.asc()).all()
+    rows = query.all()
     keyword = (q or "").strip().lower()
     if keyword:
         rows = [ev for ev in rows if keyword in searchable_text(ev)]
+    today = today_local()
+    rows.sort(key=lambda ev: (bool(ev.archived), effective_due_date(ev, today), ev.created_at))
     return rows
 
 
@@ -197,7 +200,7 @@ def calendar_month(db: OrmSession, year: int, month: int) -> dict:
 
     events = db.query(Event).filter(Event.deleted_at.is_(None), Event.archived.is_(False)).all()
     for ev in events:
-        for d, is_real in occurrences_between(ev, start, end):
+        for d, is_real in occurrences_between(ev, start, end, today):
             status = project_event(ev, today).status
             if not is_real:
                 status = "projected"
@@ -209,7 +212,7 @@ def calendar_month(db: OrmSession, year: int, month: int) -> dict:
                     "category_name": ev.category.name if ev.category else "",
                     "status": status,
                     "is_real": is_real,
-                    "next_due_date": ev.next_due_date.isoformat(),
+                    "next_due_date": effective_due_date(ev, today).isoformat(),
                     "lunar_label": event_lunar_label(ev),
                 }
             )

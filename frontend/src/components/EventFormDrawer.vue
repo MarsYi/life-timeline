@@ -340,11 +340,12 @@ async function submit() {
               </n-form-item>
               <p class="text-[12px] text-faint -mt-2 mb-4 leading-relaxed">
                 {{
-                  form.repeat_mode === 'fixed_schedule'
-                    ? '固定日期推进：点击「完成」后，从原到期日顺延一个周期（适合作息、生日等固定日期）。'
-                    : '完成后推进：下一次到期日 = 实际完成日 + 周期（适合保养等按实际完成时间计算的周期）。'
+                  form.repeat_unit === 'year' && form.repeat_mode === 'fixed_schedule'
+                    ? '每年固定日期（纪念日/生日）会记录最初发生的日期，并自动滚动到下一个周年日提醒，不会显示逾期。'
+                    : form.repeat_mode === 'fixed_schedule'
+                      ? '固定日期推进：点击「完成」后，从原到期日顺延一个周期；到期未完成会一直显示为逾期。'
+                      : '完成后推进：下一次到期日 = 实际完成日 + 周期（适合保养等按实际完成时间计算的周期）；到期未完成会一直显示为逾期。'
                 }}
-                无论哪种方式，都需要手动点击「完成」才会推进；到期未完成会一直显示为逾期。
               </p>
             </template>
           </template>

@@ -42,6 +42,28 @@ def add_units(base: date, n: int, unit: str, anchor_month: int | None = None, an
     raise ValueError(f"unsupported repeat unit: {unit}")
 
 
+def next_annual_occurrence(
+    due: date,
+    today: date,
+    interval: int = 1,
+    anchor_month: int | None = None,
+    anchor_day: int | None = None,
+) -> date:
+    """年度固定日程（纪念日/生日）滚动到不早于 today 的下一个周年日。"""
+    if due >= today:
+        return due
+    am = anchor_month or due.month
+    ad = anchor_day or due.day
+    step = max(1, int(interval or 1))
+    k = 1
+    while k < 500:
+        cand = add_years(due, step * k, am, ad)
+        if cand >= today:
+            return cand
+        k += 1
+    return due
+
+
 def next_fixed_due(
     event,
     from_due: date,
@@ -97,7 +119,7 @@ def advance_after_complete(event, from_due: date, done_on: date) -> date | None:
     return next_fixed_due(event, from_due, done_on)
 
 
-def occurrences_between(event, start: date, end: date) -> list[tuple[date, bool]]:
+def occurrences_between(event, start: date, end: date, today: date | None = None) -> list[tuple[date, bool]]:
     """返回区间内的 (日期, 是否下一次真实发生日)。
 
     周期事件在未完成前，未来周期只是按节奏的投影（is_real=False）。
@@ -110,6 +132,13 @@ def occurrences_between(event, start: date, end: date) -> list[tuple[date, bool]
     unit = event.repeat_unit
     interval = max(1, event.repeat_interval or 1)
     mode = event.repeat_mode
+    if (
+        today is not None
+        and event.calendar_type != "lunar"
+        and unit == "year"
+        and mode == "fixed_schedule"
+    ):
+        nxt = next_annual_occurrence(nxt, today, interval, event.anchor_month, event.anchor_day)
     if mode == "fixed_schedule":
         if event.calendar_type == "lunar" and unit == "year":
             return [(d, d == nxt) for d in lunar_occurrences_between(event.lunar_month, event.lunar_day, bool(event.lunar_is_leap), start, end)]

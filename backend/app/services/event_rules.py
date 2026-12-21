@@ -7,7 +7,7 @@ from datetime import date
 from fastapi import HTTPException
 
 from .lunar import next_lunar_occurrence
-from .recurrence import VALID_MODES, VALID_UNITS
+from .recurrence import VALID_MODES, VALID_UNITS, next_annual_occurrence
 
 
 @dataclass(frozen=True)
@@ -32,9 +32,25 @@ def classify_due(
     return DueProjection("later", days, None)
 
 
+def effective_due_date(event, today: date) -> date:
+    """事件下一次实际提醒日期：年度固定日期（纪念日/生日）自动滚动到下一个周年日。"""
+    due = event.next_due_date
+    if event.archived or event.calendar_type == "lunar":
+        return due
+    if event.repeat_unit != "year" or event.repeat_mode != "fixed_schedule":
+        return due
+    return next_annual_occurrence(
+        due,
+        today,
+        event.repeat_interval or 1,
+        event.anchor_month,
+        event.anchor_day,
+    )
+
+
 def project_event(event, today: date) -> DueProjection:
     return classify_due(
-        event.next_due_date,
+        effective_due_date(event, today),
         archived=bool(event.archived),
         lead_days=event.lead_days,
         today=today,

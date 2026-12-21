@@ -17,7 +17,7 @@ from ..seed import get_setting
 from ..timeutil import now_local, today_local
 from .attachment_trash import trash_event_attachments
 from .changelog import log_change
-from .event_rules import normalize_schedule
+from .event_rules import effective_due_date, normalize_schedule
 from .recurrence import advance_after_complete
 
 
@@ -122,7 +122,7 @@ def complete_event(db: OrmSession, event: Event, done_on: date | None = None, no
     if event.archived:
         raise HTTPException(status_code=409, detail="事件已完成归档")
     done_on = done_on or today or today_local()
-    from_due = event.next_due_date
+    from_due = effective_due_date(event, done_on)
     now = now_local()
     to_due = advance_after_complete(event, from_due, done_on)
     if to_due is None:
@@ -169,9 +169,10 @@ def next_reminder_dates(event: Event, today: date | None = None) -> list[date]:
     today = today or today_local()
     if event.archived:
         return []
-    if event.next_due_date < today:
+    due = effective_due_date(event, today)
+    if due < today:
         return []
-    return [event.next_due_date - timedelta(days=int(event.lead_days or 0))]
+    return [due - timedelta(days=int(event.lead_days or 0))]
 
 
 __all__ = [
