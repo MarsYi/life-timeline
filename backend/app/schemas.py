@@ -38,6 +38,7 @@ class EventBase(BaseModel):
     lunar_day: int | None = Field(default=None, ge=1, le=30)
     lunar_is_leap: bool = False
     next_due_date: date | None = None
+    purchased_on: date | None = None
     repeat_unit: RepeatUnit = "none"
     repeat_interval: int = Field(default=1, ge=1, le=999)
     repeat_mode: RepeatMode = "fixed_schedule"
@@ -57,6 +58,7 @@ class EventUpdate(BaseModel):
     lunar_day: int | None = Field(default=None, ge=1, le=30)
     lunar_is_leap: bool | None = None
     next_due_date: date | None = None
+    purchased_on: date | None = None
     repeat_unit: RepeatUnit | None = None
     repeat_interval: int | None = Field(default=None, ge=1, le=999)
     repeat_mode: RepeatMode | None = None

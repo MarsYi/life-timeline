@@ -56,6 +56,7 @@ def migrate_lightweight():
         "events": {
             "anchor_month": "SMALLINT NULL",
             "anchor_day": "SMALLINT NULL",
+            "purchased_on": "DATE NULL",
         },
         "notification_logs": {
             "attempts": "INTEGER NOT NULL DEFAULT 0",

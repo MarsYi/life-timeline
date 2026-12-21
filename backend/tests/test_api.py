@@ -11,6 +11,7 @@ CSRF = {"X-Requested-With": "life-timeline"}
 BIRTHDAY = "00000000-0000-4000-8000-000000000001"
 DOC = "00000000-0000-4000-8000-000000000002"
 CAR = "00000000-0000-4000-8000-000000000003"
+APPLIANCE = "00000000-0000-4000-8000-000000000007"
 
 
 def png_bytes(color=(200, 30, 30), size=(64, 48)):
@@ -135,6 +136,28 @@ def test_event_lifecycle(auth_client):
     assert r.status_code == 200
     next_due = date.fromisoformat(r.json()["next_due_date"])
     assert next_due > today and r.json()["archived"] is False
+
+
+def test_appliance_purchased_on(auth_client):
+    c = auth_client
+    today = today_local()
+    bought = today - timedelta(days=120)
+    r = c.post("/api/events", json={
+        "title": "空调质保", "category_id": APPLIANCE, "next_due_date": (today + timedelta(days=30)).isoformat(),
+        "purchased_on": bought.isoformat(), "repeat_unit": "none", "lead_days": 30,
+    }, headers=CSRF)
+    assert r.status_code == 201, r.text
+    ev = r.json()
+    assert ev["purchased_on"] == bought.isoformat()
+    assert c.get(f"/api/events/{ev['id']}").json()["purchased_on"] == bought.isoformat()
+    timeline = c.get("/api/timeline?q=空调").json()
+    assert timeline["items"][0]["purchased_on"] == bought.isoformat()
+
+    # 未传该字段时保留原值；显式传 null 可清空
+    r = c.put(f"/api/events/{ev['id']}", json={"note": "客厅柜机"}, headers=CSRF)
+    assert r.status_code == 200 and r.json()["purchased_on"] == bought.isoformat()
+    r = c.put(f"/api/events/{ev['id']}", json={"purchased_on": None}, headers=CSRF)
+    assert r.status_code == 200 and r.json()["purchased_on"] is None
 
 
 def test_lunar_event_and_calendar(auth_client):

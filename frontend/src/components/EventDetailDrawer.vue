@@ -15,6 +15,7 @@ import { attachmentApi, eventApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { EventItem } from '../types'
 import { STATUS_META, daysSince, daysText, eventSubtitle, fmtDateTime, statusClass, todayStr } from '../utils/format'
+import { isApplianceCategory } from '../utils/category'
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
 import AppIcon from './AppIcon.vue'
@@ -41,6 +42,10 @@ const uploading = ref(false)
 
 const attachments = computed(() => event.value?.attachments || [])
 const logs = computed(() => (event.value?.logs ? [...event.value.logs].reverse() : []))
+const isAppliance = computed(() =>
+  isApplianceCategory(event.value?.category_id, event.value?.category_name),
+)
+const purchasedDays = computed(() => daysSince(event.value?.purchased_on))
 
 async function reload() {
   if (!props.eventId) return
@@ -224,6 +229,19 @@ async function removeAttachment(attachmentId: string) {
               <div class="lt-eyebrow !text-[10px] mb-2">提醒与重复</div>
               <div class="text-[13px] text-ink">提前 {{ event.lead_days }} 天提醒</div>
               <div class="text-[12px] text-faint mt-1.5">{{ event.repeat_label }}</div>
+            </div>
+          </div>
+
+          <div v-if="isAppliance" class="lt-soft-panel px-4 py-3.5 flex items-center justify-between gap-4">
+            <div class="min-w-0">
+              <div class="lt-eyebrow !text-[10px] mb-2">已购入时间</div>
+              <div v-if="event.purchased_on" class="lt-num text-[16px] font-medium text-ink leading-none">
+                {{ event.purchased_on }}
+              </div>
+              <div v-else class="text-[13px] text-faint leading-relaxed">未记录，可通过「编辑」补充购入日期</div>
+            </div>
+            <div v-if="event.purchased_on && purchasedDays !== null && purchasedDays >= 0" class="text-[12px] text-muted shrink-0 text-right">
+              已使用 <span class="font-medium text-ink">{{ purchasedDays }} 天</span>
             </div>
           </div>
 

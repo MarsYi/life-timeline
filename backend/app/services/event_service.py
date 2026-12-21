@@ -48,6 +48,7 @@ def create_event(db: OrmSession, payload: EventCreate, today: date | None = None
         lunar_day=values.get("lunar_day"),
         lunar_is_leap=bool(values.get("lunar_is_leap", False)),
         next_due_date=values["next_due_date"],
+        purchased_on=values.get("purchased_on"),
         repeat_unit=values["repeat_unit"],
         repeat_interval=int(values.get("repeat_interval") or 1),
         repeat_mode=values["repeat_mode"],
@@ -82,6 +83,7 @@ def update_event(db: OrmSession, event: Event, payload: EventUpdate, today: date
         "lunar_day": raw.get("lunar_day", event.lunar_day),
         "lunar_is_leap": raw.get("lunar_is_leap", event.lunar_is_leap),
         "next_due_date": raw.get("next_due_date", event.next_due_date),
+        "purchased_on": raw.get("purchased_on", event.purchased_on),
         "repeat_unit": raw.get("repeat_unit", event.repeat_unit),
         "repeat_interval": raw.get("repeat_interval", event.repeat_interval),
         "repeat_mode": raw.get("repeat_mode", event.repeat_mode),
@@ -101,7 +103,7 @@ def update_event(db: OrmSession, event: Event, payload: EventUpdate, today: date
             merged = normalize_schedule(merged, today=today)
     if "archived" in raw and raw["archived"] is not None:
         event.archived = bool(raw["archived"])
-    for key in ("title", "category_id", "calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "repeat_unit", "repeat_interval", "repeat_mode", "anchor_month", "anchor_day", "lead_days", "note"):
+    for key in ("title", "category_id", "calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "purchased_on", "repeat_unit", "repeat_interval", "repeat_mode", "anchor_month", "anchor_day", "lead_days", "note"):
         if key in merged:
             setattr(event, key, merged[key])
     if event.title:

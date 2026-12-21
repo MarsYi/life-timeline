@@ -19,7 +19,7 @@ import { attachmentApi, eventApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { Attachment, Category, EventItem } from '../types'
 import { fmtSize } from '../utils/format'
-import { categoryTheme } from '../utils/category'
+import { categoryTheme, isApplianceCategory } from '../utils/category'
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
 import AppIcon from './AppIcon.vue'
@@ -46,6 +46,7 @@ const form = reactive({
   lunar_day: 15 as number | null,
   lunar_is_leap: false,
   next_due_date: null as string | null,
+  purchased_on: null as string | null,
   repeat_unit: 'none' as 'none' | 'day' | 'month' | 'year',
   repeat_interval: 1,
   repeat_mode: 'fixed_schedule' as 'fixed_schedule' | 'after_completion',
@@ -55,6 +56,8 @@ const form = reactive({
 
 const isEdit = computed(() => !!props.eventId)
 const title = computed(() => (isEdit.value ? '编辑事件' : '新建事件'))
+const selectedCategory = computed(() => props.categories.find((c) => c.id === form.category_id))
+const isAppliance = computed(() => isApplianceCategory(form.category_id, selectedCategory.value?.name))
 
 const lunarMonths = [
   { label: '正月', value: 1 }, { label: '二月', value: 2 }, { label: '三月', value: 3 },
@@ -143,6 +146,7 @@ function reset() {
   form.lunar_day = 15
   form.lunar_is_leap = false
   form.next_due_date = null
+  form.purchased_on = null
   form.repeat_unit = 'none'
   form.repeat_interval = 1
   form.repeat_mode = 'fixed_schedule'
@@ -160,6 +164,7 @@ function fill(ev: EventItem) {
   form.lunar_day = ev.lunar_day
   form.lunar_is_leap = ev.lunar_is_leap
   form.next_due_date = ev.calendar_type === 'solar' ? ev.next_due_date : null
+  form.purchased_on = ev.purchased_on ?? null
   form.repeat_unit = ev.repeat_unit
   form.repeat_interval = ev.repeat_interval || 1
   form.repeat_mode = ev.repeat_mode
@@ -194,6 +199,10 @@ watch(
     }
   },
 )
+
+watch(isAppliance, (appliance) => {
+  if (!appliance) form.purchased_on = null
+})
 
 watch(
   () => form.calendar_type,
@@ -273,6 +282,7 @@ async function submit() {
     calendar_type: form.calendar_type,
     lead_days: form.lead_days ?? 7,
     note: form.note.trim(),
+    purchased_on: isAppliance.value ? (form.purchased_on || null) : null,
   }
   if (form.calendar_type === 'lunar') {
     payload.lunar_month = form.lunar_month
@@ -349,6 +359,16 @@ async function submit() {
                 <span class="truncate">{{ c.name }}</span>
               </button>
             </div>
+          </n-form-item>
+          <n-form-item v-if="isAppliance" label="已购入时间（可选）">
+            <n-date-picker
+              v-model:formatted-value="form.purchased_on"
+              value-format="yyyy-MM-dd"
+              type="date"
+              clearable
+              style="width: 100%"
+              placeholder="选择购买日期，方便记录质保和使用时长"
+            />
           </n-form-item>
           <div class="grid grid-cols-2 gap-3">
             <n-form-item label="提前提醒天数">

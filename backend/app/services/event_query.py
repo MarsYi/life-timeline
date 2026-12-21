@@ -43,6 +43,7 @@ def card_fields(event: Event, today: date) -> dict:
         "lunar_is_leap": bool(event.lunar_is_leap),
         "lunar_label": event_lunar_label(event),
         "next_due_date": due_date.isoformat(),
+        "purchased_on": event.purchased_on.isoformat() if event.purchased_on else None,
         "repeat_unit": event.repeat_unit,
         "repeat_interval": event.repeat_interval,
         "repeat_mode": event.repeat_mode,

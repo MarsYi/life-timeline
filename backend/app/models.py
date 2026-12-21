@@ -78,6 +78,7 @@ class Event(Base):
     lunar_day: Mapped[int | None] = mapped_column(SmallInteger)
     lunar_is_leap: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     next_due_date: Mapped[date] = mapped_column(Date, nullable=False)
+    purchased_on: Mapped[date | None] = mapped_column(Date)
     repeat_unit: Mapped[str] = mapped_column(String(10), default="none", nullable=False)
     repeat_interval: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     repeat_mode: Mapped[str] = mapped_column(String(20), default="fixed_schedule", nullable=False)

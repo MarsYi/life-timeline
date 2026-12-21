@@ -73,6 +73,7 @@ export interface EventItem {
   lunar_is_leap: boolean
   lunar_label: string | null
   next_due_date: string
+  purchased_on: string | null
   repeat_unit: 'none' | 'day' | 'month' | 'year'
   repeat_interval: number
   repeat_mode: 'fixed_schedule' | 'after_completion'
@@ -102,6 +103,7 @@ export interface TimelineItem {
   calendar_type: 'solar' | 'lunar'
   lunar_label: string | null
   next_due_date: string
+  purchased_on: string | null
   repeat_unit: 'none' | 'day' | 'month' | 'year'
   repeat_interval: number
   repeat_mode: 'fixed_schedule' | 'after_completion'

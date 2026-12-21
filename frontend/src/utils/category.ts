@@ -61,6 +61,12 @@ function hashString(value: string): number {
   return hash
 }
 
+export const APPLIANCE_CATEGORY_ID = '00000000-0000-4000-8000-000000000007'
+
+export function isApplianceCategory(categoryId?: string | null, categoryName?: string | null): boolean {
+  return categoryId === APPLIANCE_CATEGORY_ID || categoryName === '家电数码'
+}
+
 export function categoryTheme(categoryId?: string | null, categoryName?: string | null): CategoryTheme {
   if (categoryId && PRESET_BY_ID[categoryId]) return PRESET_BY_ID[categoryId]
   if (categoryName && PRESET_BY_NAME[categoryName]) return PRESET_BY_NAME[categoryName]

@@ -502,6 +502,10 @@ onMounted(async () => {
                       <span class="font-medium" :style="{ color: categoryColor(row.item) }">{{ row.item.category_name }}</span>
                       <span class="text-faint">·</span>
                       <span class="lt-mono text-[11.5px]">到期 {{ row.item.next_due_date }}</span>
+                      <template v-if="row.item.purchased_on">
+                        <span class="text-faint">·</span>
+                        <span class="lt-mono text-[11.5px]">购入 {{ row.item.purchased_on }}</span>
+                      </template>
                       <template v-if="row.item.lunar_label">
                         <span class="text-faint">·</span>
                         <span>{{ row.item.lunar_label }}</span>
