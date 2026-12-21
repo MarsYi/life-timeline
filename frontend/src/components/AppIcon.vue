@@ -44,6 +44,9 @@ const ICONS: Record<string, string> = {
   pill: '<rect x="4" y="8.5" width="16" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M12 8.5v7" transform="rotate(-45 12 12)"/>',
   appliance: '<rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><circle cx="12" cy="13.5" r="4"/><path d="M8 7h.01M10.5 7h.01M15 7h1"/>',
   tag: '<path d="M11.5 4H5.5A1.5 1.5 0 0 0 4 5.5v6a1.5 1.5 0 0 0 .44 1.06l7 7a1.5 1.5 0 0 0 2.12 0l6-6a1.5 1.5 0 0 0 0-2.12l-7-7A1.5 1.5 0 0 0 11.5 4z"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/>',
+  health: '<path d="M12 20s-7.5-4.4-7.5-9.6A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.8C19.5 15.6 12 20 12 20z"/><path d="M7.5 12h2.2l1.2-2.4 1.6 4.2 1.1-1.8h2.9"/>',
+  home: '<path d="M4 10.5L12 4l8 6.5V20H4v-9.5z"/><path d="M9.5 20v-5.5h5V20"/>',
+  book: '<path d="M5 5.5A1.5 1.5 0 0 1 6.5 4H19v16H6.5A1.5 1.5 0 0 1 5 18.5v-13z"/><path d="M5 17.5A1.5 1.5 0 0 1 6.5 16H19"/>',
 }
 
 const inner = computed(() => ICONS[props.name] || '')

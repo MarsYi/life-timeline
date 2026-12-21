@@ -128,7 +128,7 @@ onMounted(() => {
         </div>
         <div v-if="!categories.length" class="px-4 py-8 text-center text-[13px] text-faint">暂无分类</div>
       </div>
-      <p class="text-[12px] text-faint leading-relaxed">预设分类（生日、证件、车辆保养、纪念日、其他、药品、家电数码）不可删除。每个分类会自动分配颜色与图标，方便在时间线和日历中快速识别。</p>
+      <p class="text-[12px] text-faint leading-relaxed">预设分类（生日、证件、车辆保养、纪念日、其他、药品、家电数码、健康医疗、居家生活、工作学习）不可删除。每个分类会自动分配颜色与图标，方便在时间线和日历中快速识别。</p>
     </div>
   </section>
 </template>

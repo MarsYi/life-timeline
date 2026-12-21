@@ -12,6 +12,9 @@ const THEMES = {
   anniversary: { color: '#9A3F86', bg: '#F8EAF4', border: '#EAC6DE', icon: 'heart' },
   medicine: { color: '#0F7B63', bg: '#E6F4EF', border: '#BEE2D7', icon: 'pill' },
   appliance: { color: '#5446B8', bg: '#EEECFA', border: '#D0CBF3', icon: 'appliance' },
+  health: { color: '#0E7490', bg: '#E6F4F8', border: '#BFE1EB', icon: 'health' },
+  home: { color: '#5B7027', bg: '#F1F5E4', border: '#D6E2B8', icon: 'home' },
+  work: { color: '#3F5F8A', bg: '#EAF1F8', border: '#C7D8EA', icon: 'book' },
   other: { color: '#586170', bg: '#EEF0F2', border: '#D9DDE2', icon: 'tag' },
 } satisfies Record<string, CategoryTheme>
 
@@ -23,6 +26,9 @@ const PRESET_BY_ID: Record<string, CategoryTheme> = {
   '00000000-0000-4000-8000-000000000005': THEMES.other,
   '00000000-0000-4000-8000-000000000006': THEMES.medicine,
   '00000000-0000-4000-8000-000000000007': THEMES.appliance,
+  '00000000-0000-4000-8000-000000000008': THEMES.health,
+  '00000000-0000-4000-8000-000000000009': THEMES.home,
+  '00000000-0000-4000-8000-000000000010': THEMES.work,
 }
 
 const PRESET_BY_NAME: Record<string, CategoryTheme> = {
@@ -32,6 +38,9 @@ const PRESET_BY_NAME: Record<string, CategoryTheme> = {
   纪念日: THEMES.anniversary,
   药品: THEMES.medicine,
   家电数码: THEMES.appliance,
+  健康医疗: THEMES.health,
+  居家生活: THEMES.home,
+  工作学习: THEMES.work,
   其他: THEMES.other,
 }
 

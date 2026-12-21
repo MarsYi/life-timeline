@@ -91,20 +91,45 @@ const categoryChoices = computed(() =>
   props.categories.map((c) => ({ ...c, theme: categoryTheme(c.id, c.name) })),
 )
 
-const quickTemplates = computed(() => {
+type QuickTemplate = {
+  key: string
+  label: string
+  title: string
+  categoryId: string
+  leadDays: number
+  repeatUnit: 'none' | 'year'
+}
+
+const quickTemplates = computed<QuickTemplate[]>(() => {
   const categoryId = (name: string) => props.categories.find((c) => c.name === name)?.id
-  return [
-    { key: 'id-card', label: '证件到期', title: '身份证到期', categoryId: categoryId('证件'), leadDays: 60 },
-    { key: 'medicine', label: '药品有效期', title: '药品有效期', categoryId: categoryId('药品'), leadDays: 30 },
-    { key: 'warranty', label: '家电/数码质保', title: '家电/数码质保', categoryId: categoryId('家电数码'), leadDays: 30 },
-  ].filter((t): t is { key: string; label: string; title: string; categoryId: string; leadDays: number } => !!t.categoryId)
+  const defs = [
+    { key: 'id-card', label: '身份证到期', title: '身份证到期', categoryName: '证件', leadDays: 60, repeatUnit: 'none' },
+    { key: 'passport', label: '护照/签证到期', title: '护照/签证到期', categoryName: '证件', leadDays: 60, repeatUnit: 'none' },
+    { key: 'driver-license', label: '驾驶证换证', title: '驾驶证换证', categoryName: '证件', leadDays: 60, repeatUnit: 'none' },
+    { key: 'vehicle-check', label: '车辆年检', title: '车辆年检', categoryName: '车辆保养', leadDays: 30, repeatUnit: 'year' },
+    { key: 'car-insurance', label: '车险续保', title: '车险续保', categoryName: '车辆保养', leadDays: 30, repeatUnit: 'year' },
+    { key: 'medicine', label: '药品有效期', title: '药品有效期', categoryName: '药品', leadDays: 30, repeatUnit: 'none' },
+    { key: 'checkup', label: '年度体检', title: '年度体检', categoryName: '健康医疗', leadDays: 14, repeatUnit: 'year' },
+    { key: 'report', label: '复查/接种提醒', title: '复查/接种提醒', categoryName: '健康医疗', leadDays: 7, repeatUnit: 'none' },
+    { key: 'warranty', label: '家电/数码质保', title: '家电/数码质保', categoryName: '家电数码', leadDays: 30, repeatUnit: 'none' },
+    { key: 'filter', label: '滤芯/耗材更换', title: '滤芯/耗材更换', categoryName: '家电数码', leadDays: 7, repeatUnit: 'none' },
+    { key: 'subscription', label: '会员/订阅续费', title: '会员/订阅续费', categoryName: '家电数码', leadDays: 14, repeatUnit: 'none' },
+    { key: 'property-fee', label: '物业费缴纳', title: '物业费缴纳', categoryName: '居家生活', leadDays: 14, repeatUnit: 'none' },
+    { key: 'insurance', label: '保险续费', title: '保险续费', categoryName: '居家生活', leadDays: 30, repeatUnit: 'year' },
+    { key: 'broadband', label: '宽带/套餐到期', title: '宽带/套餐到期', categoryName: '居家生活', leadDays: 14, repeatUnit: 'none' },
+    { key: 'contract', label: '合同/证书续期', title: '合同/证书续期', categoryName: '工作学习', leadDays: 30, repeatUnit: 'none' },
+  ] as const
+  return defs.flatMap(({ categoryName, ...rest }) => {
+    const id = categoryId(categoryName)
+    return id ? [{ ...rest, categoryId: id }] : []
+  })
 })
 
-function applyTemplate(t: { title: string; categoryId: string; leadDays: number }) {
+function applyTemplate(t: QuickTemplate) {
   form.title = t.title
   form.category_id = t.categoryId
   form.calendar_type = 'solar'
-  form.repeat_unit = 'none'
+  form.repeat_unit = t.repeatUnit
   form.repeat_interval = 1
   form.repeat_mode = 'fixed_schedule'
   form.lead_days = t.leadDays

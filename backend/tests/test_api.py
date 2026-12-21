@@ -323,9 +323,9 @@ def test_trash_cap_purge_and_sweep(auth_client, monkeypatch):
 def test_categories(auth_client):
     c = auth_client
     items = c.get("/api/categories").json()["items"]
-    assert len(items) == 7
+    assert len(items) == 10
     names = {item["name"] for item in items}
-    assert {"证件", "药品", "家电数码"} <= names
+    assert {"证件", "药品", "家电数码", "健康医疗", "居家生活", "工作学习"} <= names
     r = c.post("/api/categories", json={"name": "保险"}, headers=CSRF)
     assert r.status_code == 201
     cid = r.json()["id"]
