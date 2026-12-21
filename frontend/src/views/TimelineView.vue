@@ -343,31 +343,19 @@ onMounted(async () => {
         >
           <div class="flex-1">
             <div class="lt-eyebrow !text-[10px] mb-3.5">{{ statsCaption }}</div>
-            <div class="flex items-center gap-2.5">
-              <div class="grid grid-cols-3 lg:grid-cols-1 gap-4 flex-1 min-w-0">
-                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                  <span class="text-[12px] text-muted">已逾期</span>
-                  <span class="lt-num text-[20px] leading-none" :class="stats.overdue ? 'text-danger' : 'text-faint'">{{ stats.overdue }}</span>
-                </div>
-                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                  <span class="text-[12px] text-muted">即将到期</span>
-                  <span class="lt-num text-[20px] leading-none" :class="stats.soon ? 'text-amber' : 'text-faint'">{{ stats.soon }}</span>
-                </div>
-                <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-                  <span class="text-[12px] text-muted">已完成</span>
-                  <span class="lt-num text-[20px] leading-none text-ink">{{ stats.done }}</span>
-                </div>
+            <div class="grid grid-cols-3 lg:grid-cols-1 gap-4">
+              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                <span class="text-[12px] text-muted">已逾期</span>
+                <span class="lt-num text-[20px] leading-none" :class="stats.overdue ? 'text-danger' : 'text-faint'">{{ stats.overdue }}</span>
               </div>
-              <button
-                type="button"
-                class="lt-eye-btn"
-                :aria-pressed="showHolidays"
-                :aria-label="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
-                :title="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
-                @click="toggleHolidays"
-              >
-                <AppIcon :name="showHolidays ? 'eye' : 'eye-off'" :size="14" />
-              </button>
+              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                <span class="text-[12px] text-muted">即将到期</span>
+                <span class="lt-num text-[20px] leading-none" :class="stats.soon ? 'text-amber' : 'text-faint'">{{ stats.soon }}</span>
+              </div>
+              <div class="flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
+                <span class="text-[12px] text-muted">已完成</span>
+                <span class="lt-num text-[20px] leading-none text-ink">{{ stats.done }}</span>
+              </div>
             </div>
           </div>
           <button
@@ -434,9 +422,21 @@ onMounted(async () => {
           {{ c.name }}
         </button>
       </div>
-      <div class="text-[12px] text-faint">
-        <template v-if="filterSummary">当前筛选：{{ filterSummary }} · 共 {{ total }} 条</template>
-        <template v-else>共 {{ total }} 条记录</template>
+      <div class="flex items-center gap-2 text-[12px] text-faint">
+        <span>
+          <template v-if="filterSummary">当前筛选：{{ filterSummary }} · 共 {{ total }} 条</template>
+          <template v-else>共 {{ total }} 条记录</template>
+        </span>
+        <button
+          type="button"
+          class="lt-eye-btn"
+          :aria-pressed="showHolidays"
+          :aria-label="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
+          :title="showHolidays ? '隐藏日历提醒' : '显示日历提醒'"
+          @click="toggleHolidays"
+        >
+          <AppIcon :name="showHolidays ? 'eye' : 'eye-off'" :size="13" />
+        </button>
       </div>
     </div>
 
