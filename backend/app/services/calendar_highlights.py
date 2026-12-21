@@ -184,16 +184,30 @@ def upcoming_festivals(db: OrmSession, today: date, limit: int = 6) -> list[dict
     computed = [dict(item, date=date.fromisoformat(item["date"])) for item in _computed_festivals(today)]
     segments = _holiday_segments(db, today)
     used_segments: set[int] = set()
-    merged: list[dict] = []
-    for item in computed:
-        match_idx = None
+    matched_segments: dict[int, int] = {}
+    # 先按节日名称匹配，避免“除夕”抢占“春节”的放假区间
+    for ci, item in enumerate(computed):
+        target = _norm_name(item["name"])
         for idx, seg in enumerate(segments):
             if idx in used_segments:
                 continue
-            seg_names = {_norm_name(n) for n in seg["names"]}
-            if _norm_name(item["name"]) in seg_names or (seg["start"] <= item["date"] <= seg["end"]):
-                match_idx = idx
+            if target in {_norm_name(n) for n in seg["names"]}:
+                matched_segments[ci] = idx
+                used_segments.add(idx)
                 break
+    for ci, item in enumerate(computed):
+        if ci in matched_segments:
+            continue
+        for idx, seg in enumerate(segments):
+            if idx in used_segments:
+                continue
+            if seg["start"] <= item["date"] <= seg["end"]:
+                matched_segments[ci] = idx
+                used_segments.add(idx)
+                break
+    merged: list[dict] = []
+    for ci, item in enumerate(computed):
+        match_idx = matched_segments.get(ci)
         out = {
             "name": item["name"],
             "date": item["date"].isoformat(),
@@ -202,7 +216,6 @@ def upcoming_festivals(db: OrmSession, today: date, limit: int = 6) -> list[dict
         }
         if match_idx is not None:
             seg = segments[match_idx]
-            used_segments.add(match_idx)
             out["date"] = min(item["date"], seg["start"]).isoformat()
             out["end_date"] = seg["end"].isoformat()
             out["is_holiday"] = True
