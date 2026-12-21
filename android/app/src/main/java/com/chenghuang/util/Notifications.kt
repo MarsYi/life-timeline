@@ -16,6 +16,7 @@ import com.chenghuang.R
 object Notifications {
     const val CHANNEL_REMINDER = "timeline_reminders"
     private const val TEST_NOTIFICATION_ID = 1001
+    private const val REMINDER_NOTIFICATION_ID = 1002
 
     fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -66,5 +67,62 @@ object Notifications {
         } catch (e: SecurityException) {
             false
         }
+    }
+
+    fun notifyReminders(context: Context, notices: List<ReminderNotice>): Boolean {
+        if (notices.isEmpty()) return false
+        if (!hasPermission(context) || !areEnabled(context)) return false
+        ensureChannel(context)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            1,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val single = notices.singleOrNull()
+        val title = if (single != null) {
+            if (single.daysUntil <= 0) {
+                "「${single.title}」今天到期"
+            } else {
+                "「${single.title}」还有 ${single.daysUntil} 天到期"
+            }
+        } else {
+            "人生时间线 · ${notices.size} 个事件临近到期"
+        }
+        val lines = notices.map { n ->
+            val whenText = if (n.daysUntil <= 0) "今天到期" else "还有 ${n.daysUntil} 天到期"
+            val cat = if (n.categoryName.isBlank()) "" else "（${n.categoryName}）"
+            "${n.title}$cat：$whenText（${formatReminderDate(n.dueDate)}）"
+        }
+        val contentText = if (single != null) {
+            val date = formatReminderDate(single.dueDate)
+            if (single.categoryName.isBlank()) "到期日 $date" else "${single.categoryName} · 到期日 $date"
+        } else {
+            lines.first()
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(contentText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        return try {
+            NotificationManagerCompat.from(context).notify(REMINDER_NOTIFICATION_ID, notification)
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    private fun formatReminderDate(isoDate: String): String {
+        val date = parseDate(isoDate) ?: return isoDate
+        return "${date.monthValue}月${date.dayOfMonth}日"
     }
 }

@@ -63,6 +63,7 @@ import com.chenghuang.ui.theme.LtLine
 import com.chenghuang.ui.theme.LtMuted
 import com.chenghuang.ui.theme.LtRed
 import com.chenghuang.util.Notifications
+import com.chenghuang.util.ReminderScheduler
 import kotlinx.coroutines.delay
 
 @Composable
@@ -97,6 +98,7 @@ fun SettingsScreen(
     ) { granted ->
         if (granted) {
             val sent = Notifications.notifyTest(context)
+            ReminderScheduler.reschedule(context)
             Toast.makeText(
                 context,
                 if (sent) "已发送测试通知" else "通知未开启，请点击「通知设置」允许通知",
@@ -199,7 +201,7 @@ fun SettingsScreen(
                 SectionTitle("系统通知")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "用于接收事件到期提醒。若发送测试通知后没有收到，请检查系统通知权限，以及小米手机的通知管理设置（允许通知、悬浮通知与锁屏通知）。",
+                    "每个事件会在到期前 N 天（该事件的提前天数）当天 9:00 自动发送提醒，到期当天也会提醒。若发送测试通知后没有收到，请检查系统通知权限，以及小米手机的通知管理设置（允许通知、悬浮通知与锁屏通知）；小米省电策略可能延迟提醒，建议在电池设置中允许本应用后台运行。",
                     fontSize = 11.5.sp,
                     color = LtFaint,
                     lineHeight = 16.sp,

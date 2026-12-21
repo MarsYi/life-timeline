@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chenghuang.LifeApp
 import com.chenghuang.data.model.User
 import com.chenghuang.ui.calendar.CalendarScreen
 import com.chenghuang.ui.calendar.CalendarViewModel
@@ -101,8 +102,12 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val repository = remember(context) { (context.applicationContext as? LifeApp)?.container?.repository }
 
-    LaunchedEffect(sessionId) { TimelineWidgetUpdater.refresh(context) }
+    LaunchedEffect(sessionId) {
+        TimelineWidgetUpdater.refresh(context)
+        repository?.refreshReminderEvents()
+    }
 
     fun openForm(eventId: String?, prefillDate: String?) {
         formEventId = eventId
@@ -114,6 +119,7 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
     fun bumpData() {
         dataVersion += 1
         TimelineWidgetUpdater.refresh(context)
+        scope.launch { repository?.refreshReminderEvents() }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(LtBg)) {

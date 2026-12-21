@@ -12,6 +12,7 @@ import com.chenghuang.data.remote.PersistentCookieJar
 import com.chenghuang.data.remote.buildOkHttpClient
 import com.chenghuang.data.repo.LifeRepository
 import com.chenghuang.util.Notifications
+import com.chenghuang.util.ReminderScheduler
 import kotlinx.serialization.json.Json
 
 class AppContainer(context: Context) {
@@ -27,7 +28,10 @@ class AppContainer(context: Context) {
     val cookieJar = PersistentCookieJar(app)
     val okHttpClient = buildOkHttpClient(app, cookieJar)
     val cacheStore = CacheStore(app)
-    val repository = LifeRepository(prefs, cookieJar, cacheStore, okHttpClient, json)
+    val repository = LifeRepository(prefs, cookieJar, cacheStore, okHttpClient, json).also { repo ->
+        repo.onReminderEvents = { events -> ReminderScheduler.saveEventsAndReschedule(app, events) }
+        repo.onRemindersCleared = { ReminderScheduler.clear(app) }
+    }
 
     val imageLoader: ImageLoader = ImageLoader.Builder(app)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { okHttpClient })) }
@@ -44,5 +48,6 @@ class LifeApp : Application() {
         container = AppContainer(this)
         SingletonImageLoader.setSafe { container.imageLoader }
         Notifications.ensureChannel(this)
+        ReminderScheduler.reschedule(this)
     }
 }

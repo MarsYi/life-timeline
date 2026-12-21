@@ -49,6 +49,8 @@ class LifeRepository(
     private val json: Json,
 ) {
     var onUnauthorized: (() -> Unit)? = null
+    var onReminderEvents: ((List<EventItem>) -> Unit)? = null
+    var onRemindersCleared: (() -> Unit)? = null
 
     @Volatile
     private var apiBase: String? = null
@@ -57,6 +59,7 @@ class LifeRepository(
     private var apiService: ApiService? = null
 
     private var eventMetaCache: Map<String, EventItem>? = null
+    private var reminderEvents: List<EventItem>? = null
 
     fun hasSession(): Boolean = !prefs.serverUrl.isNullOrBlank() && cookieJar.hasCookies()
 
@@ -68,6 +71,37 @@ class LifeRepository(
         cache.clear()
         prefs.cacheSavedAt = null
         eventMetaCache = null
+        reminderEvents = null
+        onRemindersCleared?.invoke()
+    }
+
+    private fun publishReminderEvents(events: List<EventItem>) {
+        reminderEvents = events
+        onReminderEvents?.invoke(events)
+    }
+
+    private fun mergeReminderEvent(event: EventItem) {
+        val current = reminderEvents ?: return
+        publishReminderEvents(current.filterNot { it.id == event.id } + event)
+    }
+
+    private fun removeReminderEvent(id: String) {
+        val current = reminderEvents ?: return
+        publishReminderEvents(current.filterNot { it.id == id })
+    }
+
+    suspend fun refreshReminderEvents() {
+        try {
+            val items = call { it.events().items }
+            cache.putValue(KEY_EVENTS, items)
+            eventMetaCache = items.associateBy { it.id }
+            publishReminderEvents(items)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val fallback = reminderEvents ?: cache.getValue<List<EventItem>>(KEY_EVENTS)?.data
+            if (fallback != null) publishReminderEvents(fallback)
+        }
     }
 
     private fun api(): ApiService {
@@ -198,12 +232,14 @@ class LifeRepository(
     suspend fun createEvent(payload: EventPayload): EventItem {
         val ev = call { it.createEvent(payload) }.withEffectiveSchedule()
         eventMetaCache = null
+        mergeReminderEvent(ev)
         return ev
     }
 
     suspend fun updateEvent(id: String, payload: EventPayload): EventItem {
         val ev = call { it.updateEvent(id, payload) }.withEffectiveSchedule()
         eventMetaCache = null
+        mergeReminderEvent(ev)
         return ev
     }
 
@@ -211,6 +247,7 @@ class LifeRepository(
         call { it.deleteEvent(id) }
         eventMetaCache = null
         cache.remove(eventKey(id))
+        removeReminderEvent(id)
     }
 
     suspend fun completeEvent(id: String, doneOn: String?, note: String): EventItem {
@@ -239,6 +276,7 @@ class LifeRepository(
         }
         eventMetaCache = null
         cache.putValue(eventKey(id), ev)
+        mergeReminderEvent(ev)
         return ev
     }
 
@@ -289,7 +327,10 @@ class LifeRepository(
         val loaded = items ?: return emptyMap()
         val map = loaded.associateBy { it.id }
         eventMetaCache = map
-        if (allowNetwork) cache.putValue(KEY_EVENTS, loaded)
+        if (allowNetwork) {
+            cache.putValue(KEY_EVENTS, loaded)
+            publishReminderEvents(loaded)
+        }
         return map
     }
 
