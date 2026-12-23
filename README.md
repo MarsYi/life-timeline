@@ -81,8 +81,9 @@ docker compose logs -f app
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | Pull Request、push 到 `main`（仅文档改动跳过）、手动 | 后端 pytest（临时 SQLite）；前端类型检查 + 生产构建；安卓单元测试；Docker 镜像构建 + 冒烟容器（健康检查、首页、登录态） |
 | `.github/workflows/image.yml` | push 到 `main`（仅文档改动或仅安卓改动跳过）、推送 `v*` 标签、手动 | 构建多阶段镜像并推送到 GHCR：`latest`（main）、`sha-<短哈希>`、`v*` 对应版本号 |
+| `.github/workflows/android-release.yml` | push 到 `main` 且改动涉及 `android/`、手动 | 运行安卓单元测试，构建签名 Release APK 并发布到 GitHub Releases（tag `android-v1.0.<提交数>`）；安卓 App「设置 → 应用更新」可直接打开发布页下载覆盖安装 |
 
-两条流水线直接用内置 `GITHUB_TOKEN`，**无需配置任何 Secret**。回滚时把 `.env` 的 `APP_IMAGE` 改成目标 `sha-` 标签再 `docker compose up -d` 即可。
+安卓发布流水线需要配置签名相关的仓库 Secret：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`；其余两条流水线直接用内置 `GITHUB_TOKEN`，无需额外 Secret。回滚时把 `.env` 的 `APP_IMAGE` 改成目标 `sha-` 标签再 `docker compose up -d` 即可。
 
 > 仓库不提交任何真实凭据：`.env` 已被 `.gitignore` 忽略，只提交占位符模板 `.env.example`；数据库账号、应用密码、飞书 webhook 等均在部署时填写。
 

@@ -3,6 +3,7 @@ package com.chenghuang.ui.settings
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -93,6 +94,13 @@ fun SettingsScreen(
     var confirmClearCache by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+                .versionName
+        }.getOrNull() ?: "1.0"
+    }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -227,6 +235,29 @@ fun SettingsScreen(
                 }
             }
 
+            // 应用更新
+            LtCard {
+                SectionTitle("应用更新")
+                Spacer(Modifier.height(4.dp))
+                InfoLine("当前版本", "v$appVersion")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "点击下方按钮打开 GitHub Releases 发布页，下载最新的 APK 后直接安装即可覆盖更新，登录状态与数据都会保留（首次可能需要在系统设置中允许浏览器安装未知应用）。",
+                    fontSize = 11.5.sp,
+                    color = LtFaint,
+                    lineHeight = 16.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { openReleasePage(context) },
+                    shape = ControlShape,
+                    border = BorderStroke(1.dp, LtLine),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                ) { Text("前往发布页下载更新", fontSize = 13.sp) }
+            }
+
             // 修改密码
             ChangePasswordCard(
                 changing = state.changingPassword,
@@ -264,6 +295,20 @@ fun SettingsScreen(
         )
     }
 
+}
+
+private const val RELEASES_URL = "https://github.com/MarsYi/life-timeline/releases"
+
+private fun openReleasePage(context: Context) {
+    val opened = runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }.isSuccess
+    if (!opened) {
+        Toast.makeText(context, "无法打开浏览器，请手动访问：$RELEASES_URL", Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun openNotificationSettings(context: Context) {
