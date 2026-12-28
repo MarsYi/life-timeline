@@ -90,7 +90,10 @@ class EventDetailViewModel(private val repo: LifeRepository) : ViewModel() {
                             )
                         },
                         message = buildString {
-                            append(if (items.size > 1) "已添加 ${items.size} 张附件" else "附件已添加")
+                            append(
+                                if (items.size > 1) "已添加 ${items.size} 张附件到本机，同步时上传"
+                                else "附件已保存到本机，同步时上传",
+                            )
                             if (failedHint != null) append("；").append(failedHint)
                         },
                     )
@@ -119,7 +122,7 @@ class EventDetailViewModel(private val repo: LifeRepository) : ViewModel() {
                                 coverThumbUrl = left.firstOrNull()?.thumbUrl,
                             )
                         },
-                        message = "附件已移入回收站（可在网页端「设置 → 附件回收站」恢复）",
+                        message = "附件已移除",
                     )
                 }
                 onChanged()

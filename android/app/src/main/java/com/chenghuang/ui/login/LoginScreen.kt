@@ -1,5 +1,11 @@
 package com.chenghuang.ui.login
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -29,11 +35,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -60,10 +70,31 @@ import com.chenghuang.ui.theme.LtRed
 import com.chenghuang.ui.theme.LtSurface
 import com.chenghuang.ui.vm.rememberVM
 
+private fun hasLocalNetworkPermission(context: android.content.Context): Boolean =
+    Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_LOCAL_NETWORK,
+        ) == PackageManager.PERMISSION_GRANTED
+
 @Composable
-fun LoginScreen(notice: String? = null, onLoggedIn: (User) -> Unit) {
+fun LoginScreen(
+    notice: String? = null,
+    onLoggedIn: (User) -> Unit,
+    onCancel: (() -> Unit)? = null,
+) {
     val vm: LoginViewModel = rememberVM { LoginViewModel(it.repository, it.prefs) }
     val state by vm.state.collectAsState()
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(Unit) {
+        if (!hasLocalNetworkPermission(context)) {
+            permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+    }
+    BackHandler(enabled = onCancel != null) { onCancel?.invoke() }
 
     Box(
         modifier = Modifier
@@ -101,7 +132,15 @@ fun LoginScreen(notice: String? = null, onLoggedIn: (User) -> Unit) {
                 .padding(horizontal = 20.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(28.dp))
+            if (onCancel != null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onCancel) {
+                        Text("暂不连接，先离线使用", fontSize = 12.sp, color = LtMuted)
+                    }
+                }
+            } else {
+                Spacer(Modifier.height(28.dp))
+            }
             BrandMark()
             Spacer(Modifier.height(14.dp))
             Text(
@@ -112,7 +151,7 @@ fun LoginScreen(notice: String? = null, onLoggedIn: (User) -> Unit) {
                 letterSpacing = 0.5.sp,
             )
             Spacer(Modifier.height(5.dp))
-            Text("把重要的日子，放进看得见的时间线", fontSize = 12.5.sp, color = LtMuted)
+            Text("数据默认保存在本机；配置服务器后按需手动同步", fontSize = 12.5.sp, color = LtMuted)
             Spacer(Modifier.height(22.dp))
 
             Surface(
@@ -210,7 +249,7 @@ fun LoginScreen(notice: String? = null, onLoggedIn: (User) -> Unit) {
                                 modifier = Modifier.size(17.dp),
                             )
                         } else {
-                            Text("进入时间线", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(if (onCancel != null) "登录并连接同步服务器" else "进入时间线", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -218,8 +257,9 @@ fun LoginScreen(notice: String? = null, onLoggedIn: (User) -> Unit) {
 
             Spacer(Modifier.height(14.dp))
             WarningNote(
-                "注意：同一 IP 在 10 分钟内连续输错 5 次密码会被永久禁止访问，请确认地址与密码后再登录。\n" +
-                    "若服务端开启了 COOKIE_SECURE，请使用 https:// 开头的地址访问。",
+                "服务器仅用于手动同步，登录后不会自动联网；所有记录仍保存在本机。\n" +
+                    "注意：同一 IP 在 10 分钟内连续输错 5 次密码会被永久禁止访问，请确认地址与密码后再登录。\n" +
+                    "若服务端开启了 COOKIE_SECURE，请使用 https:// 开头的地址访问；安卓 17 需要允许「本地网络」权限才能访问局域网地址。",
             )
             Spacer(Modifier.height(18.dp))
         }

@@ -109,7 +109,7 @@ class TimelineViewModel(
 
     fun loadMore() {
         val s = _state.value
-        if (s.loading || s.loadingMore || s.fromCache) return
+        if (s.loading || s.loadingMore) return
         if (s.items.size >= s.total) return
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {

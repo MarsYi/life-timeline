@@ -198,7 +198,7 @@ cd android
 ./gradlew assembleDebug        # 构建 APK
 ```
 
-安卓端与网页端共用同一个后端接口，首次启动在 App 内填写服务器地址并登录。
+安卓端默认离线可用：事件、完成记录、分类、附件与农历换算都保存在本机数据库，不依赖服务器即可直接使用；需要多端同步时在 App 内配置服务器地址并登录，之后通过时间线右上角同步按钮或「设置 → 立即同步」按需手动推送和拉取。
 
 ## 目录结构
 
@@ -222,7 +222,7 @@ frontend/
     api/ stores/ router/ utils/ types.ts
 android/
   app/src/main/java/com/chenghuang/
-    data/              Retrofit 接口、持久化 Cookie、本地缓存与偏好
+    data/              Retrofit 接口、持久化 Cookie、本地 SQLite 存储与偏好
     ui/                登录 / 时间线 / 月历 / 事件表单 / 设置（Jetpack Compose）
     util/              日期格式化、重复规则、节气节日计算、图片压缩等
     widget/            桌面小组件
@@ -235,4 +235,6 @@ docs/implementation-plan.md  实施计划
 
 ## 安卓端说明
 
-安卓端为 Kotlin + Jetpack Compose 应用，直接调用同一后端 API（Cookie 会话），支持时间线、月历、事件增改、附件、离线缓存与桌面小组件。数据库已预留 `rev`、`edited_at`、`deleted_at`、`change_log`、`sync_ops`、`devices` 等同步所需字段，供后续手动同步能力使用。新增跨端需求时，服务端/网页端改 `backend/`、`frontend/`，安卓端改 `android/`，同一次提交内完成。
+安卓端为 Kotlin + Jetpack Compose 应用，采用本地优先（local-first）架构：启动、查看、新建、编辑、完成、删除、附件、月历、提醒与桌面小组件全部读写本机 SQLite，不要求先配置服务器。首次安装可直接离线使用，预置分类与农历换算内置在本机；升级时会自动迁移旧版缓存数据。
+
+只有在用户主动点击「同步」时才会访问后端（Cookie 会话）：先拉取服务端分类并重映射本地分类引用，再推送本地删除、新建、离线完成记录、编辑与附件队列，最后拉取服务端事件、节假日与默认提前提醒天数；本地未同步的修改会保留并在后续同步继续上传。设置页可查看最近同步时间、待同步数量，并随时解绑账号（本地数据保留）。旧版同步字段 `rev`、`edited_at`、`deleted_at`、`change_log` 继续用于手动同步时的冲突判断。新增跨端需求时，服务端/网页端改 `backend/`、`frontend/`，安卓端改 `android/`，同一次提交内完成。

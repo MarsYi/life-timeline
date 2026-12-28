@@ -72,6 +72,12 @@ fun SettingsScreen(
     user: User?,
     vm: SettingsViewModel,
     refreshSignal: Int,
+    loggedIn: Boolean,
+    syncing: Boolean,
+    pendingCount: Int,
+    lastSyncAt: Long?,
+    onSync: () -> Unit,
+    onConfigureSync: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -91,7 +97,6 @@ fun SettingsScreen(
     }
 
     var confirmLogout by remember { mutableStateOf(false) }
-    var confirmClearCache by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val appVersion = remember(context) {
@@ -164,40 +169,68 @@ fun SettingsScreen(
                 .padding(top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            // 连接与账号
+            // 同步与账号
             LtCard {
-                SectionTitle("连接与账号")
+                SectionTitle("同步与服务器")
                 Spacer(Modifier.height(4.dp))
-                InfoLine("服务器", state.serverUrl.ifBlank { "未配置" })
-                InfoLine("账号", state.username.ifBlank { user?.username ?: "—" })
+                InfoLine("服务器", state.serverUrl.ifBlank { "未配置（当前仅本机使用）" })
                 InfoLine(
-                    "本地缓存",
-                    state.cacheSavedAt?.let { "保存于 ${formatFullTime(it)}" } ?: "暂无缓存",
+                    "同步账号",
+                    when {
+                        loggedIn && state.username.isNotBlank() -> state.username
+                        loggedIn -> user?.username ?: "已登录"
+                        else -> "未登录（仅本机使用）"
+                    },
                 )
-                Spacer(Modifier.height(8.dp))
-                HorizontalDivider(color = LtLine)
+                InfoLine("最近同步", lastSyncAt?.let { formatFullTime(it) } ?: "尚未同步")
+                InfoLine(
+                    "待同步",
+                    if (pendingCount > 0) "$pendingCount 项本地修改待同步" else "没有待同步的修改",
+                )
+                Spacer(Modifier.height(9.dp))
+                Button(
+                    onClick = onSync,
+                    enabled = !syncing,
+                    shape = ControlShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LtAccent, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在同步…", fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    } else {
+                        Text(
+                            if (loggedIn) "立即同步" else "登录并同步",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
                 Spacer(Modifier.height(7.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { confirmClearCache = true },
+                        onClick = onConfigureSync,
                         shape = ControlShape,
                         border = BorderStroke(1.dp, LtLine),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                         modifier = Modifier.weight(1f).height(38.dp),
-                    ) { Text("清除本地缓存", fontSize = 13.sp) }
-                    OutlinedButton(
-                        onClick = { confirmLogout = true },
-                        shape = ControlShape,
-                        border = BorderStroke(1.dp, LtRed.copy(alpha = 0.4f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LtRed),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(38.dp),
-                    ) { Text("退出登录", fontSize = 13.sp) }
+                    ) { Text(if (loggedIn) "切换账号 / 服务器" else "配置服务器并登录", fontSize = 13.sp) }
+                    if (loggedIn) {
+                        OutlinedButton(
+                            onClick = { confirmLogout = true },
+                            shape = ControlShape,
+                            border = BorderStroke(1.dp, LtRed.copy(alpha = 0.4f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = LtRed),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.weight(1f).height(38.dp),
+                        ) { Text("解绑账号", fontSize = 13.sp) }
+                    }
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
-                    "离线时可浏览本地缓存的最近一次时间线、事件详情、分类与日历数据；所有新建、修改、完成、删除与附件上传都需要联网。",
+                    "所有事件、完成记录与附件都保存在本机，离线也能查看、新建、编辑、完成和删除；只有点击「立即同步」时才会联网，把本地修改上传并按服务端合并。",
                     fontSize = 11.5.sp,
                     color = LtFaint,
                     lineHeight = 16.sp,
@@ -259,33 +292,33 @@ fun SettingsScreen(
             }
 
             // 修改密码
-            ChangePasswordCard(
-                changing = state.changingPassword,
-                onSave = { old, new, confirm ->
-                    vm.changePassword(old, new, confirm) { }
-                },
-            )
+            if (loggedIn) {
+                ChangePasswordCard(
+                    changing = state.changingPassword,
+                    onSave = { old, new, confirm ->
+                        vm.changePassword(old, new, confirm) { }
+                    },
+                )
+            } else {
+                LtCard {
+                    SectionTitle("修改密码")
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        "登录同步账号后可修改服务器端密码。",
+                        fontSize = 11.5.sp,
+                        color = LtFaint,
+                        lineHeight = 16.sp,
+                    )
+                }
+            }
         }
-    }
-
-    if (confirmClearCache) {
-        ConfirmDialog(
-            title = "清除本地缓存",
-            message = "将清除离线可浏览的时间线、事件详情、分类与日历缓存。之后离线状态下将无法查看数据，账号与服务器配置会保留。",
-            confirmText = "清除",
-            onConfirm = {
-                confirmClearCache = false
-                vm.clearCache()
-            },
-            onDismiss = { confirmClearCache = false },
-        )
     }
 
     if (confirmLogout) {
         ConfirmDialog(
-            title = "退出登录",
-            message = "退出后会清除本机保存的登录状态与离线缓存，需要重新输入密码登录。确定退出吗？",
-            confirmText = "退出登录",
+            title = "解绑同步账号",
+            message = "解绑后仅清除本机保存的登录状态，本地事件、附件与服务器地址都会保留，之后可随时重新登录同步。确定解绑吗？",
+            confirmText = "解绑",
             danger = true,
             loading = state.loggingOut,
             onConfirm = {

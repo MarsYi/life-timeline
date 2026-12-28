@@ -341,7 +341,7 @@ fun EventFormScreen(
                                 Text("闰月", fontSize = 13.sp, color = LtInk)
                             }
                             Text(
-                                "农历事件固定按每年同一农历日期重复；闰月年份缺失时由服务端自动回退到非闰月。下次到期日由服务端换算。",
+                                "农历事件固定按每年同一农历日期重复；闰月年份缺失时自动回退到非闰月。下次到期日由本机自动换算。",
                                 fontSize = 11.5.sp,
                                 color = LtMuted,
                                 lineHeight = 16.sp,
@@ -377,7 +377,7 @@ fun EventFormScreen(
                         }
                         if (state.existingAttachments.isNotEmpty()) {
                             ExistingAttachmentsGrid(
-                                items = state.existingAttachments.map { it.id to repo.absUrl(it.thumbUrl) },
+                                items = state.existingAttachments.map { it.id to repo.attachmentModel(it) },
                                 busyId = state.removingAttachmentId,
                                 onRemove = { pendingRemoveAttachmentId = it },
                             )
@@ -392,7 +392,7 @@ fun EventFormScreen(
                         }
                         if (state.existingAttachments.isEmpty() && state.pendingFiles.isEmpty()) {
                             Text(
-                                "可随事件上传票据/发票图片（PNG/JPEG，单张 ≤20MB，保存时自动压缩并上传）。",
+                                "可随事件添加票据/发票图片（PNG/JPEG，单张 ≤20MB，保存时自动压缩并保存到本机，同步后上传服务端）。",
                                 fontSize = 11.5.sp,
                                 color = LtFaint,
                                 lineHeight = 16.sp,
@@ -441,7 +441,7 @@ fun EventFormScreen(
     if (removing != null && eventId != null) {
         ConfirmDialog(
             title = "移除附件",
-            message = "该附件会移入附件回收站（保留 30 天，可在网页端设置中恢复或下载）。确定移除吗？",
+            message = "该附件会立即从本机移除；若已同步到服务端，下次同步时会删除服务端附件（服务端移入回收站保留 30 天）。确定移除吗？",
             confirmText = "移除",
             danger = true,
             loading = state.removingAttachmentId == removing,
@@ -523,7 +523,7 @@ private fun <T> SelectField(
 
 @Composable
 private fun ExistingAttachmentsGrid(
-    items: List<Pair<String, String?>>,
+    items: List<Pair<String, Any?>>,
     busyId: String?,
     onRemove: (String) -> Unit,
 ) {

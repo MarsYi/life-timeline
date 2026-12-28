@@ -115,10 +115,6 @@ fun CalendarScreen(
         }
         Spacer(Modifier.height(6.dp))
 
-        if (state.fromCache) {
-            OfflineBanner(savedAt = state.cacheSavedAt)
-            Spacer(Modifier.height(8.dp))
-        }
         val err = state.error
         if (err != null) {
             ErrorBanner(text = err, onRetry = { vm.refresh() })

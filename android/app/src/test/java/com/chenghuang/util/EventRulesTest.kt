@@ -147,6 +147,107 @@ class EventRulesTest {
     }
 
     @Test
+    fun completingOnceEventArchivesAndLogs() {
+        val ev = anniversary(repeatUnit = "none", nextDueDate = "2026-12-20")
+        val outcome = EventRules.complete(
+            event = ev,
+            doneOn = LocalDate.of(2026, 12, 19),
+            note = "已处理",
+            nowIso = "2026-12-19T10:00:00.000",
+            logId = "log-1",
+        )
+        assertEquals("2026-12-20", outcome.fromDue)
+        assertNull(outcome.toDue)
+        assertTrue(outcome.updated.archived)
+        assertEquals(
+            "completed",
+            EventRules.project(outcome.updated.nextDueDate, outcome.updated.archived, 7, LocalDate.of(2026, 12, 19))?.status,
+        )
+        assertEquals(1, outcome.updated.logs.size)
+        assertEquals("已处理", outcome.updated.logs.first().note)
+        assertEquals("2026-12-20", outcome.updated.logs.first().fromDueDate)
+    }
+
+    @Test
+    fun completingFixedMonthClampsAnchorDay() {
+        val ev = EventItem(
+            id = "m1",
+            title = "月度检查",
+            categoryId = "c1",
+            nextDueDate = "2026-01-31",
+            repeatUnit = "month",
+            repeatInterval = 1,
+            repeatMode = "fixed_schedule",
+            anchorMonth = 1,
+            anchorDay = 31,
+        )
+        val outcome = EventRules.complete(
+            event = ev,
+            doneOn = LocalDate.of(2026, 1, 31),
+            note = "",
+            nowIso = "2026-01-31T09:00:00",
+            logId = "log-2",
+        )
+        assertFalse(outcome.updated.archived)
+        assertEquals("2026-02-28", outcome.updated.nextDueDate)
+        assertEquals("2026-02-28", outcome.toDue)
+    }
+
+    @Test
+    fun completingAfterCompletionStartsFromDoneDate() {
+        val ev = EventItem(
+            id = "d1",
+            title = "换滤芯",
+            categoryId = "c1",
+            nextDueDate = "2026-12-01",
+            repeatUnit = "day",
+            repeatInterval = 3,
+            repeatMode = "after_completion",
+        )
+        val outcome = EventRules.complete(
+            event = ev,
+            doneOn = LocalDate.of(2026, 12, 19),
+            note = "",
+            nowIso = "2026-12-19T09:00:00",
+            logId = "log-3",
+        )
+        assertEquals("2026-12-22", outcome.updated.nextDueDate)
+    }
+
+    @Test
+    fun normalizeLunarScheduleRollsToNextOccurrence() {
+        val normalized = EventRules.normalizeSchedule(
+            calendarType = "lunar",
+            lunarMonth = 8,
+            lunarDay = 15,
+            lunarIsLeap = false,
+            nextDueDate = null,
+            repeatUnit = "none",
+            repeatInterval = 5,
+            repeatMode = "after_completion",
+            today = LocalDate.of(2025, 10, 7),
+        )
+        assertEquals("2026-09-25", normalized.nextDueDate)
+        assertEquals("year", normalized.repeatUnit)
+        assertEquals(1, normalized.repeatInterval)
+        assertEquals("fixed_schedule", normalized.repeatMode)
+    }
+
+    @Test
+    fun occurrencesBetweenMarksOnlyNextDueAsReal() {
+        val occurrences = EventRules.occurrencesBetween(
+            event = anniversary(),
+            start = LocalDate.of(2026, 1, 1),
+            end = LocalDate.of(2027, 12, 31),
+            today = today,
+        )
+        assertEquals(
+            listOf(LocalDate.of(2026, 5, 21) to false, LocalDate.of(2027, 5, 21) to true),
+            occurrences,
+        )
+    }
+
+    @Test
     fun timelineSortsByEffectiveDueDate() {
         val items = listOf(
             TimelineItem(

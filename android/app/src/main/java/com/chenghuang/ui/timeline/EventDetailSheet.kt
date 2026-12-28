@@ -123,7 +123,7 @@ fun EventDetailSheet(
     var completeDate by remember { mutableStateOf(todayStr()) }
     var completeNote by remember { mutableStateOf("") }
     var showCompletePicker by remember { mutableStateOf(false) }
-    var previewUrl by remember { mutableStateOf<String?>(null) }
+    var previewModel by remember { mutableStateOf<Any?>(null) }
 
     LaunchedEffect(eventId, refreshSignal) {
         if (vm.state.value.event?.id != eventId) vm.reset()
@@ -183,8 +183,8 @@ fun EventDetailSheet(
                     onDeleteClick = { confirmDelete = true },
                     onPickGallery = picker.launchGallery,
                     onPickCamera = picker.launchCamera,
-                    absUrl = repo::absUrl,
-                    onPreview = { att -> previewUrl = repo.absUrl(att.originalUrl) },
+                    attachmentModel = { att -> repo.attachmentModel(att) },
+                    onPreview = { att -> previewModel = repo.previewModel(att) },
                     onRemoveAttachment = { att -> pendingRemoveAttachment = att },
                 )
             }
@@ -271,7 +271,7 @@ fun EventDetailSheet(
     if (confirmDelete && state.event != null) {
         val ev = state.event!!
         val extra = if (ev.attachmentCount > 0) {
-            "；其名下的 ${ev.attachmentCount} 张附件会转入附件回收站（保留 30 天）"
+            "；其名下的 ${ev.attachmentCount} 张附件也会一并删除"
         } else {
             ""
         }
@@ -290,7 +290,7 @@ fun EventDetailSheet(
     if (removing != null) {
         ConfirmDialog(
             title = "移除附件",
-            message = "该附件会移入附件回收站（保留 30 天，可在网页端设置中恢复或下载）。确定移除吗？",
+            message = "该附件会立即从本机移除；若已同步到服务端，下次同步时会删除服务端附件（服务端移入回收站保留 30 天）。确定移除吗？",
             confirmText = "移除",
             danger = true,
             loading = state.busyAttachmentId == removing.id,
@@ -302,10 +302,10 @@ fun EventDetailSheet(
         )
     }
 
-    val preview = previewUrl
+    val preview = previewModel
     if (preview != null) {
         Dialog(
-            onDismissRequest = { previewUrl = null },
+            onDismissRequest = { previewModel = null },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Box(
@@ -318,13 +318,13 @@ fun EventDetailSheet(
                     modifier = Modifier.fillMaxSize().padding(8.dp),
                 )
                 IconButton(
-                    onClick = { previewUrl = null },
+                    onClick = { previewModel = null },
                     modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "关闭", tint = Color.White)
                 }
                 Text(
-                    "原图需要联网加载",
+                    "本地附件可直接预览；服务端附件原图需要联网加载",
                     fontSize = 11.5.sp,
                     color = Color(0xAAFFFFFF),
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp),
@@ -347,7 +347,7 @@ fun DetailBody(
     onDeleteClick: () -> Unit,
     onPickGallery: () -> Unit,
     onPickCamera: () -> Unit,
-    absUrl: (String?) -> String?,
+    attachmentModel: (Attachment) -> Any?,
     onPreview: (Attachment) -> Unit,
     onRemoveAttachment: (Attachment) -> Unit,
 ) {
@@ -497,7 +497,7 @@ fun DetailBody(
     }
     if (ev.attachments.isEmpty()) {
         Text(
-            "还没有附件，点击上方「相册」或「拍照」添加 PNG / JPEG 图片（单张不超过 20MB）。",
+            "还没有附件，点击上方「相册」或「拍照」添加 PNG / JPEG 图片（单张不超过 20MB，保存在本机，同步后上传）。",
             fontSize = 12.sp,
             color = LtFaint,
             lineHeight = 17.sp,
@@ -508,7 +508,7 @@ fun DetailBody(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     rowItems.forEach { att ->
                         AttachmentCell(
-                            model = absUrl(att.thumbUrl),
+                            model = attachmentModel(att),
                             busy = state.busyAttachmentId == att.id || state.uploading,
                             onClick = { if (previewEnabled) onPreview(att) },
                             onDelete = { onRemoveAttachment(att) },

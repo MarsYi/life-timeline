@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -96,6 +97,9 @@ import kotlin.math.abs
 fun TimelineScreen(
     vm: TimelineViewModel,
     refreshSignal: Int,
+    syncing: Boolean,
+    pendingCount: Int,
+    onSync: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onCreateEvent: () -> Unit,
     modifier: Modifier = Modifier,
@@ -124,23 +128,33 @@ fun TimelineScreen(
         Column(modifier = Modifier.padding(horizontal = 14.dp).padding(top = 6.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("时间线", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = LtInk, modifier = Modifier.weight(1f))
+                if (pendingCount > 0) {
+                    Text(
+                        "$pendingCount 项待同步",
+                        fontSize = 11.sp,
+                        color = LtAccent,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(end = 4.dp),
+                    )
+                }
                 IconButton(
-                    onClick = {
-                        vm.loadCategories()
-                        vm.refresh()
-                        vm.loadHighlights()
-                    },
+                    onClick = onSync,
+                    enabled = !syncing,
                     modifier = Modifier.size(40.dp),
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "刷新", tint = LtInk2, modifier = Modifier.size(20.dp))
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            color = LtAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(Icons.Default.Refresh, contentDescription = "同步", tint = LtInk2, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
 
-            if (state.fromCache) {
-                OfflineBanner(savedAt = state.cacheSavedAt)
-                Spacer(Modifier.height(6.dp))
-            }
             if (!err.isNullOrBlank()) {
                 ErrorBanner(text = err, onRetry = {
                     vm.loadCategories()
@@ -208,12 +222,12 @@ fun TimelineScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(28.dp))
-                if (state.fromCache || (state.q.isBlank() && state.categoryId == null)) {
+                if (state.q.isBlank() && state.categoryId == null) {
                     EmptyState(
-                        title = if (state.fromCache) "离线且暂无缓存" else "还没有事件",
-                        description = if (state.fromCache) "联网后刷新即可看到事件列表。" else "记录父母生日、车辆保养、证件到期等重要日子，到期会有飞书提醒。",
-                        actionLabel = if (state.fromCache) null else "新建事件",
-                        onAction = if (state.fromCache) null else onCreateEvent,
+                        title = "还没有事件",
+                        description = "记录父母生日、车辆保养、证件到期等重要日子，数据保存在本机，离线也能使用。",
+                        actionLabel = "新建事件",
+                        onAction = onCreateEvent,
                     )
                 } else {
                     EmptyState(
@@ -245,7 +259,7 @@ fun TimelineScreen(
                     when (entry) {
                         is TimelineAgendaEntry.Event -> TimelineCard(
                             item = entry.item,
-                            coverUrl = repo.absUrl(entry.item.coverThumbUrl),
+                            coverUrl = repo.coverModel(entry.item.coverThumbUrl),
                             onClick = { onOpenEvent(entry.item.id) },
                         )
                         is TimelineAgendaEntry.Holiday -> HolidayAgendaCard(entry.entry)
@@ -465,7 +479,7 @@ private fun StatColumn(label: String, value: Int, color: Color) {
 }
 
 @Composable
-private fun TimelineCard(item: TimelineItem, coverUrl: String?, onClick: () -> Unit) {
+private fun TimelineCard(item: TimelineItem, coverUrl: Any?, onClick: () -> Unit) {
     val effectiveStatus = if (item.archived) "completed" else item.status
     val (month, day) = monthDayOf(item.sortDate.ifBlank { item.nextDueDate })
     val status = statusMeta(effectiveStatus)
@@ -593,7 +607,7 @@ private fun daysTextFor(status: String, daysUntil: Int?): String {
 
 @Composable
 private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
-    val hasMore = state.items.size < state.total && !state.fromCache
+    val hasMore = state.items.size < state.total
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -609,7 +623,7 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
                 modifier = Modifier.height(36.dp),
             ) { Text("加载更多（已显示 ${state.items.size} / ${state.total}）", fontSize = 12.sp) }
             state.items.isNotEmpty() -> Text(
-                text = if (state.fromCache) "离线缓存 · 共 ${state.total} 条" else "已显示全部 · 共 ${state.total} 条",
+                text = "已显示全部 · 共 ${state.total} 条",
                 fontSize = 11.5.sp,
                 color = LtFaint,
             )

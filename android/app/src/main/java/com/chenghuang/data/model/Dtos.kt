@@ -44,6 +44,7 @@ data class Attachment(
     val height: Int = 0,
     @SerialName("thumb_url") val thumbUrl: String = "",
     @SerialName("original_url") val originalUrl: String = "",
+    @SerialName("local_path") val localPath: String? = null,
 )
 
 @Serializable
@@ -232,4 +233,5 @@ data class EventPayload(
     @SerialName("repeat_mode") val repeatMode: String = "fixed_schedule",
     @SerialName("lead_days") val leadDays: Int = 7,
     val note: String = "",
+    val archived: Boolean? = null,
 )

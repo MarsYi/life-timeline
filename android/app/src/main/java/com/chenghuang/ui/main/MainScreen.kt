@@ -56,9 +56,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chenghuang.LifeApp
 import com.chenghuang.data.model.User
+import com.chenghuang.data.remote.ApiException
 import com.chenghuang.ui.calendar.CalendarScreen
 import com.chenghuang.ui.calendar.CalendarViewModel
 import com.chenghuang.ui.event.EventFormScreen
+import com.chenghuang.ui.login.LoginScreen
 import com.chenghuang.ui.settings.SettingsScreen
 import com.chenghuang.ui.settings.SettingsViewModel
 import com.chenghuang.ui.theme.LtAccent
@@ -72,6 +74,7 @@ import com.chenghuang.ui.timeline.TimelineScreen
 import com.chenghuang.ui.timeline.TimelineViewModel
 import com.chenghuang.ui.vm.rememberVM
 import com.chenghuang.widget.TimelineWidgetUpdater
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private data class MainTab(val label: String, val icon: ImageVector)
@@ -83,10 +86,20 @@ private val TABS = listOf(
 )
 
 @Composable
-fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
+fun MainScreen(
+    user: User?,
+    sessionId: Long,
+    onLoggedIn: (User) -> Unit,
+    onLogout: () -> Unit,
+) {
     val timelineVm: TimelineViewModel = rememberVM(key = "timeline-$sessionId") { TimelineViewModel(it.repository) }
     val calendarVm: CalendarViewModel = rememberVM(key = "calendar-$sessionId") { CalendarViewModel(it.repository) }
     val settingsVm: SettingsViewModel = rememberVM(key = "settings-$sessionId") { SettingsViewModel(it.repository, it.prefs) }
+
+    val context = LocalContext.current
+    val repository = remember(context) { (context.applicationContext as? LifeApp)?.container?.repository }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { TABS.size })
     val tab = pagerState.currentPage
@@ -97,16 +110,24 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
     var formEventId by remember { mutableStateOf<String?>(null) }
     var formPrefillDate by remember { mutableStateOf<String?>(null) }
     var formInstance by remember { mutableIntStateOf(0) }
+    var syncing by remember { mutableStateOf(false) }
+    var pendingCount by remember { mutableIntStateOf(0) }
+    var lastSyncAt by remember { mutableStateOf<Long?>(repository?.lastSyncAt()) }
+    var loggedIn by remember { mutableStateOf(repository?.hasSession() == true) }
+    var loginOpen by remember { mutableStateOf(false) }
+    var loginNotice by remember { mutableStateOf<String?>(null) }
+    var loginForSync by remember { mutableStateOf(false) }
     val calendarState by calendarVm.state.collectAsStateWithLifecycle()
-
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val repository = remember(context) { (context.applicationContext as? LifeApp)?.container?.repository }
 
     LaunchedEffect(sessionId) {
         TimelineWidgetUpdater.refresh(context)
         repository?.refreshReminderEvents()
+    }
+    LaunchedEffect(dataVersion, user) {
+        val repo = repository ?: return@LaunchedEffect
+        pendingCount = runCatching { repo.pendingCount() }.getOrDefault(0)
+        lastSyncAt = repo.lastSyncAt()
+        loggedIn = repo.hasSession()
     }
 
     fun openForm(eventId: String?, prefillDate: String?) {
@@ -120,6 +141,44 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
         dataVersion += 1
         TimelineWidgetUpdater.refresh(context)
         scope.launch { repository?.refreshReminderEvents() }
+    }
+
+    fun performSync() {
+        val repo = repository ?: return
+        if (!repo.hasSession()) {
+            loginNotice = null
+            loginForSync = true
+            loginOpen = true
+            return
+        }
+        if (syncing) return
+        syncing = true
+        scope.launch {
+            try {
+                val result = repo.sync()
+                loggedIn = repo.hasSession()
+                lastSyncAt = repo.lastSyncAt()
+                pendingCount = try { repo.pendingCount() } catch (e: Throwable) { pendingCount }
+                bumpData()
+                snackbarHostState.showSnackbar(result.message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val api = e as? ApiException
+                val msg = api?.userMessage ?: e.message ?: "同步失败"
+                loggedIn = repo.hasSession()
+                if (api?.code == 401) {
+                    loginNotice = msg
+                    loginForSync = true
+                    loginOpen = true
+                }
+                lastSyncAt = repo.lastSyncAt()
+                pendingCount = try { repo.pendingCount() } catch (e: Throwable) { pendingCount }
+                snackbarHostState.showSnackbar(msg)
+            } finally {
+                syncing = false
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(LtBg)) {
@@ -229,6 +288,9 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
                     0 -> TimelineScreen(
                         vm = timelineVm,
                         refreshSignal = dataVersion,
+                        syncing = syncing,
+                        pendingCount = pendingCount,
+                        onSync = { performSync() },
                         onOpenEvent = { detailEventId = it },
                         onCreateEvent = { openForm(null, null) },
                         modifier = Modifier.fillMaxSize(),
@@ -244,7 +306,21 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
                         user = user,
                         vm = settingsVm,
                         refreshSignal = dataVersion,
-                        onLogout = onLogout,
+                        loggedIn = loggedIn,
+                        syncing = syncing,
+                        pendingCount = pendingCount,
+                        lastSyncAt = lastSyncAt,
+                        onSync = { performSync() },
+                        onConfigureSync = {
+                            loginNotice = null
+                            loginForSync = false
+                            loginOpen = true
+                        },
+                        onLogout = {
+                            onLogout()
+                            loggedIn = false
+                            dataVersion += 1
+                        },
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -284,6 +360,31 @@ fun MainScreen(user: User?, sessionId: Long, onLogout: () -> Unit) {
                     scope.launch { snackbarHostState.showSnackbar(message) }
                 },
             )
+        }
+
+        if (loginOpen) {
+            Surface(modifier = Modifier.fillMaxSize(), color = LtBg) {
+                LoginScreen(
+                    notice = loginNotice,
+                    onLoggedIn = { loggedInUser ->
+                        loginOpen = false
+                        onLoggedIn(loggedInUser)
+                        loggedIn = repository?.hasSession() == true
+                        lastSyncAt = repository?.lastSyncAt()
+                        loginNotice = null
+                        dataVersion += 1
+                        if (loginForSync) {
+                            loginForSync = false
+                            performSync()
+                        }
+                    },
+                    onCancel = {
+                        loginOpen = false
+                        loginForSync = false
+                        loginNotice = null
+                    },
+                )
+            }
         }
     }
 }

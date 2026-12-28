@@ -15,7 +15,6 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val serverUrl: String = "",
     val username: String = "",
-    val cacheSavedAt: Long? = null,
     val loggingOut: Boolean = false,
     val changingPassword: Boolean = false,
     val message: String? = null,
@@ -29,19 +28,12 @@ class SettingsViewModel(
     val state: StateFlow<SettingsUiState> = _state.asStateFlow()
 
     fun start() {
-        val s = _state.value
         _state.update {
             it.copy(
-                serverUrl = prefs.serverUrl ?: s.serverUrl,
-                username = prefs.username ?: s.username,
-                cacheSavedAt = prefs.cacheSavedAt,
+                serverUrl = prefs.serverUrl.orEmpty(),
+                username = prefs.username.orEmpty(),
             )
         }
-    }
-
-    fun clearCache() {
-        repo.clearLocalCache()
-        _state.update { it.copy(cacheSavedAt = null, message = "本地缓存已清除") }
     }
 
     fun changePassword(oldPassword: String, newPassword: String, confirmPassword: String, onDone: () -> Unit) {
@@ -82,7 +74,7 @@ class SettingsViewModel(
         _state.update { it.copy(loggingOut = true) }
         viewModelScope.launch {
             repo.logout()
-            _state.update { it.copy(loggingOut = false) }
+            _state.update { it.copy(loggingOut = false, username = "", message = "已解绑同步账号，本地数据已保留") }
             onDone()
         }
     }

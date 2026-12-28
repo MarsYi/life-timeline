@@ -8,28 +8,20 @@ import android.content.Intent
 import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
-import com.chenghuang.AppContainer
 import com.chenghuang.LifeApp
 import com.chenghuang.MainActivity
 import com.chenghuang.R
 import com.chenghuang.data.model.CalendarHighlights
-import com.chenghuang.data.model.HolidayItem
-import com.chenghuang.data.model.HolidaysResponse
 import com.chenghuang.data.model.TimelineItem
-import com.chenghuang.data.model.TimelineResponse
 import com.chenghuang.ui.components.categoryVisual
 import com.chenghuang.util.CalendarHighlightsCalc
 import com.chenghuang.util.TIMELINE_ORDER
 import com.chenghuang.util.parseDate
 import com.chenghuang.util.weekdayOf
-import com.chenghuang.util.withEffectiveSchedule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import kotlin.math.abs
 
@@ -45,48 +37,26 @@ object TimelineWidgetUpdater {
         val appContext = context.applicationContext
         scope.launch {
             try {
+                val today = LocalDate.now()
                 val container = (appContext as? LifeApp)?.container
-                val cached = buildCachedSnapshot(container)
-                TimelineWidgetRenderer.renderAll(appContext, cached)
-                if (container != null) {
-                    val fresh = withTimeoutOrNull(8000L) {
-                        coroutineScope {
-                            val events = async { container.repository.widgetEvents() }
-                            val highlights = async {
-                                runCatching { container.repository.holidayHighlights().data }.getOrNull()
-                            }
-                            WidgetSnapshot(
-                                events = events.await(),
-                                highlights = highlights.await() ?: cached.highlights,
-                            )
-                        }
-                    }
-                    if (fresh != null) {
-                        TimelineWidgetRenderer.renderAll(appContext, fresh)
-                    }
+                val snapshot = if (container == null) {
+                    WidgetSnapshot(highlights = CalendarHighlightsCalc.build(today))
+                } else {
+                    val events = container.repository.widgetEvents()
+                        .filter { !it.archived && it.status != "completed" }
+                        .sortedWith(TIMELINE_ORDER)
+                    val highlights = runCatching { container.repository.holidayHighlights().data }
+                        .getOrNull()
+                        ?: CalendarHighlightsCalc.build(today)
+                    WidgetSnapshot(events = events, highlights = highlights)
                 }
+                TimelineWidgetRenderer.renderAll(appContext, snapshot)
             } catch (_: Throwable) {
-                // 小组件始终保留缓存或占位内容，不向外抛异常
+                // 本地数据库暂不可用时保留上一次的小组件内容
             } finally {
                 onComplete?.invoke()
             }
         }
-    }
-
-    private suspend fun buildCachedSnapshot(container: AppContainer?): WidgetSnapshot {
-        val today = LocalDate.now()
-        if (container == null) return WidgetSnapshot(highlights = CalendarHighlightsCalc.build(today))
-        val cache = container.cacheStore
-        val events = cache.getValue<TimelineResponse>("timeline")?.data?.items
-            ?.map { it.withEffectiveSchedule(today) }
-            ?.filter { !it.archived && it.status != "completed" }
-            ?.sortedWith(TIMELINE_ORDER)
-            .orEmpty()
-        val holidays = mutableListOf<HolidayItem>()
-        for (year in listOf(today.year, today.year + 1)) {
-            cache.getValue<HolidaysResponse>("holidays_$year")?.data?.items?.let { holidays += it }
-        }
-        return WidgetSnapshot(events = events, highlights = CalendarHighlightsCalc.build(today, holidays))
     }
 }
 

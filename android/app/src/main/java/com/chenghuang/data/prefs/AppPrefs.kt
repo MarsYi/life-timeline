@@ -19,13 +19,18 @@ class AppPrefs(context: Context) {
         get() = prefs.getLong(KEY_CACHE_SAVED_AT, 0L).takeIf { it > 0L }
         set(value) = prefs.edit().putLong(KEY_CACHE_SAVED_AT, value ?: 0L).apply()
 
+    var lastSyncAt: Long?
+        get() = prefs.getLong(KEY_LAST_SYNC_AT, 0L).takeIf { it > 0L }
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC_AT, value ?: 0L).apply()
+
     fun clearSession() {
-        prefs.edit().remove(KEY_USERNAME).remove(KEY_CACHE_SAVED_AT).apply()
+        prefs.edit().remove(KEY_USERNAME).apply()
     }
 
     private companion object {
         const val KEY_SERVER_URL = "server_url"
         const val KEY_USERNAME = "username"
         const val KEY_CACHE_SAVED_AT = "cache_saved_at"
+        const val KEY_LAST_SYNC_AT = "last_sync_at"
     }
 }

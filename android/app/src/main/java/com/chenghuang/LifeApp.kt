@@ -7,6 +7,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.chenghuang.data.cache.CacheStore
+import com.chenghuang.data.local.LocalStore
 import com.chenghuang.data.prefs.AppPrefs
 import com.chenghuang.data.remote.PersistentCookieJar
 import com.chenghuang.data.remote.buildOkHttpClient
@@ -28,7 +29,16 @@ class AppContainer(context: Context) {
     val cookieJar = PersistentCookieJar(app)
     val okHttpClient = buildOkHttpClient(app, cookieJar)
     val cacheStore = CacheStore(app)
-    val repository = LifeRepository(prefs, cookieJar, cacheStore, okHttpClient, json).also { repo ->
+    val localStore = LocalStore(app, json)
+    val repository = LifeRepository(
+        prefs = prefs,
+        cookieJar = cookieJar,
+        cache = cacheStore,
+        local = localStore,
+        filesDir = app.filesDir,
+        okHttpClient = okHttpClient,
+        json = json,
+    ).also { repo ->
         repo.onReminderEvents = { events -> ReminderScheduler.saveEventsAndReschedule(app, events) }
         repo.onRemindersCleared = { ReminderScheduler.clear(app) }
     }

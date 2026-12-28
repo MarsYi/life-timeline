@@ -88,7 +88,7 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
                         nextDueDate = prefillDate ?: todayStr(),
                         loading = false,
                         loaded = true,
-                        error = if (categories.isEmpty()) "无法加载分类，请检查网络后重试" else null,
+                        error = if (categories.isEmpty()) "无法加载分类，请稍后重试" else null,
                     )
                 }
             }
@@ -232,13 +232,13 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val saved = if (eventId == null) repo.createEvent(payload) else repo.updateEvent(eventId, payload)
-                var message = if (eventId == null) "事件已创建" else "事件已更新"
+                var message = if (eventId == null) "事件已创建（保存在本机）" else "事件已更新（保存在本机）"
                 if (s.pendingFiles.isNotEmpty()) {
                     try {
                         repo.uploadAttachments(saved.id, s.pendingFiles)
-                        message += "，附件已上传"
+                        message += "，附件已保存到本机，同步时上传"
                     } catch (e: ApiException) {
-                        message += "，但附件上传失败：${e.userMessage}（可在事件详情中重新添加）"
+                        message += "，但附件保存失败：${e.userMessage}（可在事件详情中重新添加）"
                     }
                 }
                 _state.update { it.copy(saving = false) }
