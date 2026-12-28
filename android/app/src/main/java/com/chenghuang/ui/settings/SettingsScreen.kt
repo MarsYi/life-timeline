@@ -110,34 +110,17 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            val sent = Notifications.notifyTest(context)
             ReminderScheduler.reschedule(context)
-            Toast.makeText(
-                context,
-                if (sent) "已发送测试通知" else "通知未开启，请点击「通知设置」允许通知",
-                Toast.LENGTH_LONG,
-            ).show()
+            Toast.makeText(context, "已开启通知权限", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(context, "未授予通知权限，请在系统设置中开启", Toast.LENGTH_LONG).show()
         }
     }
-    val onTestNotification: () -> Unit = {
-        when {
-            !Notifications.hasPermission(context) -> {
-                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            !Notifications.areEnabled(context) -> {
-                Toast.makeText(context, "通知已被系统关闭，请在设置中开启", Toast.LENGTH_LONG).show()
-                openNotificationSettings(context)
-            }
-            else -> {
-                val sent = Notifications.notifyTest(context)
-                Toast.makeText(
-                    context,
-                    if (sent) "已发送测试通知" else "发送通知失败",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
+    val onNotificationSettings: () -> Unit = {
+        if (!Notifications.hasPermission(context)) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openNotificationSettings(context)
         }
     }
 
@@ -242,30 +225,20 @@ fun SettingsScreen(
                 SectionTitle("系统通知")
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "每个事件会在到期前 N 天（该事件的提前天数）当天 9:00 自动发送提醒，到期当天也会提醒。若发送测试通知后没有收到，请检查系统通知权限，以及小米手机的通知管理设置（允许通知、悬浮通知与锁屏通知）；小米省电策略可能延迟提醒，建议在电池设置中允许本应用后台运行。",
+                    "每个事件会在到期前 N 天（该事件的提前天数）当天 9:00 自动发送提醒，到期当天也会提醒。若未收到提醒，请在「通知设置」中检查系统通知权限，以及小米手机的通知管理设置（允许通知、悬浮通知与锁屏通知）；小米省电策略可能延迟提醒，建议在电池设置中允许本应用后台运行。",
                     fontSize = 11.5.sp,
                     color = LtFaint,
                     lineHeight = 16.sp,
                 )
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = onTestNotification,
-                        shape = ControlShape,
-                        border = BorderStroke(1.dp, LtLine),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(38.dp),
-                    ) { Text("发送测试通知", fontSize = 13.sp) }
-                    OutlinedButton(
-                        onClick = { openNotificationSettings(context) },
-                        shape = ControlShape,
-                        border = BorderStroke(1.dp, LtLine),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.weight(1f).height(38.dp),
-                    ) { Text("通知设置", fontSize = 13.sp) }
-                }
+                OutlinedButton(
+                    onClick = onNotificationSettings,
+                    shape = ControlShape,
+                    border = BorderStroke(1.dp, LtLine),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LtInk),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                ) { Text("通知设置", fontSize = 13.sp) }
             }
 
             // 应用更新
