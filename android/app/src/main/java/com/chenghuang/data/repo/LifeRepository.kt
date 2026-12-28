@@ -41,6 +41,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 import java.time.LocalDate
@@ -100,12 +101,12 @@ class LifeRepository(
 
     fun absUrl(relative: String?): String? = resolveUrl(prefs.serverUrl, relative)
 
-    /** 附件缩略图模型：本地未同步附件用 File，服务端附件用绝对 URL。 */
+    /** 附件缩略图模型：本机已缓存文件用 File，未缓存的服务端附件回退到绝对 URL。 */
     fun attachmentModel(att: Attachment): Any? =
-        att.localPath?.takeIf { it.isNotBlank() }?.let { File(it) } ?: absUrl(att.thumbUrl)
+        att.localPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) } ?: absUrl(att.thumbUrl)
 
     fun previewModel(att: Attachment): Any? =
-        att.localPath?.takeIf { it.isNotBlank() }?.let { File(it) } ?: absUrl(att.originalUrl)
+        att.localPath?.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) } ?: absUrl(att.originalUrl)
 
     fun coverModel(url: String?): Any? {
         if (url.isNullOrBlank()) return null
@@ -531,7 +532,7 @@ class LifeRepository(
             val updated = stored.item.copy(
                 attachments = attachments,
                 attachmentCount = attachments.size,
-                coverThumbUrl = attachments.firstOrNull()?.thumbUrl ?: stored.item.coverThumbUrl,
+                coverThumbUrl = attachments.firstOrNull()?.let { localAttachmentRef(it) } ?: stored.item.coverThumbUrl,
                 updatedAt = nowIso,
             )
             local.upsertEvent(stored.copy(item = updated))
@@ -548,14 +549,14 @@ class LifeRepository(
             val remaining = stored.item.attachments.filterNot { it.id == attachmentId }
             if (attachmentId.startsWith("local-")) {
                 local.deletePendingAttachment(attachmentId)
-                target.localPath?.let { runCatching { File(it).delete() } }
             } else {
                 local.addPendingAttachmentDelete(stored.localId, attachmentId)
             }
+            target.localPath?.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
             val updated = stored.item.copy(
                 attachments = remaining,
                 attachmentCount = remaining.size,
-                coverThumbUrl = remaining.firstOrNull()?.thumbUrl,
+                coverThumbUrl = remaining.firstOrNull()?.let { localAttachmentRef(it) },
                 updatedAt = nowIso(),
             )
             local.upsertEvent(stored.copy(item = updated))
@@ -803,23 +804,25 @@ class LifeRepository(
                     }
                     local.deletePendingAttachment(pending.attachmentId)
                     if (uploadedItem != null) {
+                        val uploadedWithLocal = uploadedItem.copy(localPath = file.absolutePath)
                         val fresh = local.getEvent(pending.eventLocalId)
                         if (fresh != null) {
                             val list = fresh.item.attachments.map { att ->
-                                if (att.id == pending.attachmentId) uploadedItem else att
+                                if (att.id == pending.attachmentId) uploadedWithLocal else att
                             }
                             local.upsertEvent(
                                 fresh.copy(
                                     item = fresh.item.copy(
                                         attachments = list,
                                         attachmentCount = list.size,
-                                        coverThumbUrl = list.firstOrNull()?.thumbUrl,
+                                        coverThumbUrl = list.firstOrNull()?.let { localAttachmentRef(it) },
                                     ),
                                 ),
                             )
                         }
+                    } else {
+                        runCatching { file.delete() }
                     }
-                    runCatching { file.delete() }
                     uploaded += 1
                 }
 
@@ -841,7 +844,7 @@ class LifeRepository(
                                 item = fresh.item.copy(
                                     attachments = list,
                                     attachmentCount = list.size,
-                                    coverThumbUrl = list.firstOrNull()?.thumbUrl,
+                                    coverThumbUrl = list.firstOrNull()?.let { localAttachmentRef(it) },
                                 ),
                             ),
                         )
@@ -871,8 +874,22 @@ class LifeRepository(
                     }
                     val localId = existing?.localId ?: remote.id
                     val keptLogs = existing?.item?.logs.orEmpty()
+                    val cachedAttachments = existing?.item?.attachments.orEmpty().associateBy { it.id }
+                    val mergedAttachments = detail.attachments.map { att ->
+                        val cachedPath = cachedAttachments[att.id]?.localPath
+                            ?.takeIf { it.isNotBlank() && File(it).exists() }
+                        if (cachedPath != null) att.copy(localPath = cachedPath) else att
+                    }
+                    val keptIds = mergedAttachments.map { it.id }.toSet()
+                    existing?.item?.attachments.orEmpty()
+                        .filter { it.id !in keptIds }
+                        .forEach { att ->
+                            att.localPath?.takeIf { it.isNotBlank() }?.let { runCatching { File(it).delete() } }
+                        }
                     val item = detail.copy(
                         id = localId,
+                        attachments = mergedAttachments,
+                        attachmentCount = mergedAttachments.size,
                         logs = if (detail.logs.isEmpty() && keptLogs.isNotEmpty()) keptLogs else detail.logs,
                     )
                     local.upsertEvent(
@@ -892,6 +909,33 @@ class LifeRepository(
                     if (!row.dirty && !row.deleted && sid !in remoteIds) {
                         cleanupEventFiles(row)
                         local.deleteEventRow(row.localId)
+                    }
+                }
+
+                // 6b. 把服务端附件下载到本机，保证离线也能查看与预览图片
+                for (stored in local.events()) {
+                    var changed = false
+                    val cachedList = stored.item.attachments.map { att ->
+                        val existingPath = att.localPath?.takeIf { it.isNotBlank() && File(it).exists() }
+                        if (existingPath != null) return@map att
+                        val downloadedPath = downloadAttachmentToLocal(att)
+                        if (downloadedPath != null) {
+                            changed = true
+                            att.copy(localPath = downloadedPath)
+                        } else {
+                            att
+                        }
+                    }
+                    if (changed) {
+                        local.upsertEvent(
+                            stored.copy(
+                                item = stored.item.copy(
+                                    attachments = cachedList,
+                                    coverThumbUrl = cachedList.firstOrNull()?.let { localAttachmentRef(it) }
+                                        ?: stored.item.coverThumbUrl,
+                                ),
+                            ),
+                        )
                     }
                 }
 
@@ -917,6 +961,39 @@ class LifeRepository(
                 )
             }
         }
+    }
+
+    private fun downloadAttachmentToLocal(att: Attachment): String? {
+        if (att.id.isBlank()) return null
+        val candidates = listOf(att.originalUrl, att.thumbUrl)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("local://") }
+            .distinct()
+        if (candidates.isEmpty()) return null
+        val ext = when (att.mime.lowercase()) {
+            "image/png" -> "png"
+            "image/webp" -> "webp"
+            else -> "jpg"
+        }
+        val dir = attachmentsDir.apply { mkdirs() }
+        val dest = File(dir, "${att.id}.$ext")
+        for (candidate in candidates) {
+            val absolute = absUrl(candidate) ?: continue
+            val ok = runCatching {
+                val request = Request.Builder().url(absolute).build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return@use false
+                    val body = response.body ?: return@use false
+                    body.byteStream().use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    true
+                }
+            }.getOrDefault(false)
+            if (ok) return dest.absolutePath
+            runCatching { dest.delete() }
+        }
+        return null
     }
 
     private fun remapLocalCategories(remoteCategories: List<Category>) {
@@ -949,7 +1026,7 @@ class LifeRepository(
             attachments = localStored.item.attachments,
             logs = localStored.item.logs.ifEmpty { remote.logs },
             attachmentCount = localStored.item.attachments.size,
-            coverThumbUrl = localStored.item.attachments.firstOrNull()?.thumbUrl
+            coverThumbUrl = localStored.item.attachments.firstOrNull()?.let { localAttachmentRef(it) }
                 ?: localStored.item.coverThumbUrl,
         )
     }
@@ -1033,6 +1110,13 @@ private fun EventItem.toTimelineItem(): TimelineItem = TimelineItem(
     daysUntil = daysUntil,
     lastCompletedAt = lastCompletedAt,
     attachmentCount = attachmentCount.coerceAtLeast(attachments.size),
-    coverThumbUrl = attachments.firstOrNull()?.thumbUrl ?: coverThumbUrl,
+    coverThumbUrl = attachments.firstOrNull()?.let { localAttachmentRef(it) } ?: coverThumbUrl,
     createdAt = createdAt,
 )
+
+private fun localAttachmentRef(att: Attachment): String {
+    val path = att.localPath?.takeIf { it.isNotBlank() } ?: return att.thumbUrl
+    if (!File(path).exists()) return att.thumbUrl
+    if (att.thumbUrl.startsWith("local://")) return att.thumbUrl
+    return "local://${File(path).name}"
+}
