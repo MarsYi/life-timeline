@@ -95,15 +95,19 @@ class AiRecordClient(
         } catch (e: Exception) {
             throw AiException("AI 返回格式无法解析：${e.message ?: "请重试"}")
         }
-        return if (draft.title.isBlank()) draft.copy(title = text.take(30)) else draft
+        val refined = AiRecordParser.refineDraft(draft, text, today)
+        return if (refined.title.isBlank()) refined.copy(title = text.take(30)) else refined
     }
 
     private fun systemPrompt(today: LocalDate, categories: List<Category>): String = buildString {
         appendLine("你是个人时间线 App 的事件录入助手。请把用户的一句话解析成一个 JSON 对象，只输出 JSON，不要 Markdown 代码块，也不要任何解释。")
         appendLine("今天是 $today（${weekdayOf(today.toString())}）。")
         appendLine("事件模式说明：")
-        appendLine("- record：已经发生的事，例如更换滤芯、补牙、维修、体检、购物、缴费等。record 的 date 是发生日期，不能晚于今天，lead_days 固定 0，repeat_unit 固定 none，repeat_interval 固定 1，repeat_mode 固定 fixed_schedule。")
-        appendLine("- reminder：未来需要提醒的事，例如生日、纪念日、证件到期、保养计划、缴费截止日等。reminder 的 date 是下次到期日期。")
+        appendLine("- record：已经发生的一次性事件，例如更换滤芯、补牙、维修、体检、购物、缴费等。record 的 date 是发生日期，不能晚于今天，lead_days 固定 0，repeat_unit 固定 none，repeat_interval 固定 1，repeat_mode 固定 fixed_schedule。")
+        appendLine("- reminder：需要提醒或周期性重复的事件，例如生日、纪念日、证件到期、保养计划、缴费截止日等。生日/纪念日即使使用者说“记录/记一下”，也必须用 reminder。")
+        appendLine("公历与农历规则：")
+        appendLine("- 用户明确说“农历/阴历/旧历”，或说“正月初一、七月初二、腊月廿三”等日期时，必须设置 calendar_type=\"lunar\"，并填写 lunar_month（1-12：正月=1、冬月=11、腊月=12）、lunar_day（1-30）、lunar_is_leap（是否有闰月，没有为 false）。农历日期不要尝试换算成公历，date 填今天即可，repeat_unit 固定 year，repeat_interval 固定 1，repeat_mode 固定 fixed_schedule。")
+        appendLine("- 用户说“公历/阳历”，或给出 2027-03-15 这类日期时，calendar_type=\"solar\"，date 填该公历日期。生日未说明农历时默认 solar。")
         if (categories.isEmpty()) {
             appendLine("分类列表为空，category_id 输出空字符串。")
         } else {
@@ -115,14 +119,19 @@ class AiRecordClient(
         appendLine("  \"mode\": \"record 或 reminder\",")
         appendLine("  \"title\": \"简洁中文标题，不超过 20 个字\",")
         appendLine("  \"category_id\": \"最匹配的分类 id\",")
-        appendLine("  \"date\": \"YYYY-MM-DD，record 为发生日期，reminder 为下次到期日期\",")
+        appendLine("  \"calendar_type\": \"solar 或 lunar\",")
+        appendLine("  \"lunar_month\": 7,")
+        appendLine("  \"lunar_day\": 2,")
+        appendLine("  \"lunar_is_leap\": false,")
+        appendLine("  \"date\": \"YYYY-MM-DD，公历日期；农历事件填今天即可\",")
         appendLine("  \"lead_days\": 7,")
         appendLine("  \"repeat_unit\": \"none 或 day 或 month 或 year\",")
         appendLine("  \"repeat_interval\": 1,")
         appendLine("  \"repeat_mode\": \"fixed_schedule 或 after_completion\",")
         appendLine("  \"note\": \"补充信息，如型号、地点、金额、原因等，没有则为空字符串\"")
         appendLine("}")
-        appendLine("规则：用户没提年份时，reminder 选择今天或未来最近的合适日期；record 选择今天或过去最近的合适日期。生日/纪念日每年一次时 repeat_unit 用 year。不要编造用户没有提到的型号、金额等信息。只输出 JSON。")
+        appendLine("示例：用户说“我爸农历生日七月初二”时，应输出 mode=reminder、title=爸爸生日、calendar_type=lunar、lunar_month=7、lunar_day=2、lunar_is_leap=false、repeat_unit=year、repeat_mode=fixed_schedule、lead_days=7。")
+        appendLine("规则：用户没提年份时，reminder 的公历日期选择今天或未来最近的合适日期；record 选择今天或过去最近的合适日期。不要编造用户没有提到的型号、金额等信息。只输出 JSON。")
     }
 
     private fun extractContent(raw: String): String? {

@@ -62,7 +62,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import com.chenghuang.data.model.AiEventDraft
 import com.chenghuang.ui.components.AttachmentCell
 import com.chenghuang.ui.components.CompactTextField
 import com.chenghuang.ui.components.ConfirmDialog
@@ -98,14 +97,13 @@ import java.io.File
 fun EventFormScreen(
     eventId: String?,
     prefillDate: String?,
-    prefill: AiEventDraft? = null,
     sessionKey: Long,
     instanceKey: Int,
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,
 ) {
     val vm: EventFormViewModel = rememberVM(key = "form-$sessionKey") {
-        EventFormViewModel(it.repository)
+        EventFormViewModel(it.repository, it.aiRecordClient)
     }
     val state by vm.state.collectAsState()
     val repo = currentContainer().repository
@@ -115,8 +113,8 @@ fun EventFormScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var pendingRemoveAttachmentId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(eventId, prefillDate, prefill, instanceKey) {
-        vm.start(eventId, prefillDate, prefill = prefill, force = true)
+    LaunchedEffect(eventId, prefillDate, instanceKey) {
+        vm.start(eventId, prefillDate, force = true)
     }
     BackHandler(enabled = !state.saving) { onDismiss() }
 
@@ -173,24 +171,74 @@ fun EventFormScreen(
                         ErrorBanner(
                             text = err,
                             onRetry = if (state.categories.isEmpty()) {
-                                { vm.start(eventId, prefillDate, prefill = prefill, force = true) }
+                                { vm.start(eventId, prefillDate, force = true) }
                             } else {
                                 null
                             },
                         )
                     }
 
-                    if (prefill != null && eventId == null) {
-                        Text(
-                            text = "AI 已识别并填入以下内容，请确认或修改后保存。",
-                            fontSize = 12.sp,
-                            color = LtAccent,
-                            lineHeight = 17.sp,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(LtAccent.copy(alpha = 0.08f), ControlShape)
-                                .padding(horizontal = 10.dp, vertical = 7.dp),
-                        )
+                    if (eventId == null) {
+                        LtCard {
+                            Text("AI 快速填写", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = LtMuted)
+                            Spacer(Modifier.height(6.dp))
+                            CompactTextField(
+                                value = state.aiInput,
+                                onValueChange = vm::onAiInputChange,
+                                placeholder = "一句话描述，例如：我爸农历生日七月初二 / 今天换了净水器滤芯 RO-400",
+                                singleLine = false,
+                                minLines = 2,
+                                enabled = !state.aiLoading,
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 66,
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                "支持农历（如七月初二、腊月廿三）和公历日期；识别后只填入下方表单，不会自动保存。",
+                                fontSize = 11.sp,
+                                color = LtFaint,
+                                lineHeight = 15.sp,
+                            )
+                            val aiErr = state.aiError
+                            if (!aiErr.isNullOrBlank()) {
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = aiErr,
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFFB3261E),
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                            if (state.aiFilled) {
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    text = "已识别并填入下方表单，请确认事件类型、农历/公历及日期后保存。",
+                                    fontSize = 11.5.sp,
+                                    color = LtAccent,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = vm::runAiParse,
+                                enabled = !state.aiLoading && state.aiInput.isNotBlank(),
+                                shape = ControlShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = LtAccent, contentColor = Color.White),
+                                modifier = Modifier.fillMaxWidth().height(38.dp),
+                            ) {
+                                if (state.aiLoading) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("AI 识别中…", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                } else {
+                                    Text("AI 识别并填入", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
                     }
 
                     LtCard {

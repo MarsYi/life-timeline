@@ -6,11 +6,14 @@ import com.chenghuang.data.model.AiEventDraft
 import com.chenghuang.data.model.Attachment
 import com.chenghuang.data.model.Category
 import com.chenghuang.data.model.EventPayload
+import com.chenghuang.data.remote.AiException
+import com.chenghuang.data.remote.AiRecordClient
 import com.chenghuang.data.remote.ApiException
 import com.chenghuang.data.repo.LifeRepository
 import com.chenghuang.util.ResolvedQuickTemplate
 import com.chenghuang.util.parseDate
 import com.chenghuang.util.todayStr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,15 +42,22 @@ data class EventFormUiState(
     val existingAttachments: List<Attachment> = emptyList(),
     val pendingFiles: List<File> = emptyList(),
     val removingAttachmentId: String? = null,
+    val aiInput: String = "",
+    val aiLoading: Boolean = false,
+    val aiError: String? = null,
+    val aiFilled: Boolean = false,
     val error: String? = null,
 )
 
-class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
+class EventFormViewModel(
+    private val repo: LifeRepository,
+    private val aiClient: AiRecordClient,
+) : ViewModel() {
     private val _state = MutableStateFlow(EventFormUiState())
     val state: StateFlow<EventFormUiState> = _state.asStateFlow()
     private var started = false
 
-    fun start(eventId: String?, prefillDate: String?, prefill: AiEventDraft? = null, force: Boolean = false) {
+    fun start(eventId: String?, prefillDate: String?, force: Boolean = false) {
         if (started && !force) return
         started = true
         _state.value = EventFormUiState(loading = true)
@@ -81,48 +91,6 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
                 } catch (e: ApiException) {
                     _state.update { it.copy(loading = false, loaded = true, error = e.userMessage) }
                 }
-            } else if (prefill != null) {
-                val today = todayStr()
-                val mode = if (prefill.mode == "record") "record" else "reminder"
-                val rawDate = prefill.date.ifBlank { prefillDate ?: today }
-                val parsedDate = parseDate(rawDate)
-                val date = if (mode == "record") {
-                    val d = parsedDate ?: java.time.LocalDate.now()
-                    if (d > java.time.LocalDate.now()) today else d.toString()
-                } else {
-                    parsedDate?.toString() ?: today
-                }
-                val categoryId = prefill.categoryId?.takeIf { id -> categories.any { it.id == id } }
-                    ?: categories.firstOrNull()?.id
-                val repeatUnit = if (mode == "record") {
-                    "none"
-                } else {
-                    prefill.repeatUnit.takeIf { it in setOf("none", "day", "month", "year") } ?: "none"
-                }
-                val repeatInterval = if (repeatUnit == "none") 1 else prefill.repeatInterval.coerceIn(1, 999)
-                val repeatMode = if (mode == "record" || repeatUnit == "none") {
-                    "fixed_schedule"
-                } else {
-                    prefill.repeatMode.takeIf { it in setOf("fixed_schedule", "after_completion") } ?: "fixed_schedule"
-                }
-                _state.update {
-                    it.copy(
-                        categories = categories,
-                        title = prefill.title.trim(),
-                        categoryId = categoryId,
-                        mode = mode,
-                        leadDays = (if (mode == "record") 0 else prefill.leadDays.coerceIn(0, 365)).toString(),
-                        calendarType = "solar",
-                        nextDueDate = date,
-                        repeatUnit = repeatUnit,
-                        repeatInterval = repeatInterval,
-                        repeatMode = repeatMode,
-                        note = prefill.note,
-                        loading = false,
-                        loaded = true,
-                        error = if (categories.isEmpty()) "无法加载分类，请稍后重试" else null,
-                    )
-                }
             } else {
                 val lead = runCatching { repo.defaultLeadDays() }.getOrDefault(7)
                 _state.update {
@@ -138,6 +106,89 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
                 }
             }
         }
+    }
+
+    fun onAiInputChange(v: String) = _state.update { it.copy(aiInput = v.take(1000), aiError = null) }
+
+    fun runAiParse() {
+        val snapshot = _state.value
+        if (snapshot.aiLoading) return
+        val text = snapshot.aiInput.trim()
+        if (text.isEmpty()) {
+            _state.update { it.copy(aiError = "请先输入一句话，例如：我爸农历生日七月初二") }
+            return
+        }
+        if (!aiClient.isConfigured()) {
+            _state.update { it.copy(aiError = "请先在设置中配置 AI 接口（Base URL、API Key、模型）") }
+            return
+        }
+        _state.update { it.copy(aiLoading = true, aiError = null, aiFilled = false, error = null) }
+        viewModelScope.launch {
+            try {
+                val categories = _state.value.categories.ifEmpty {
+                    runCatching { repo.categories().data }.getOrDefault(emptyList())
+                }
+                val draft = aiClient.parse(text, categories)
+                _state.update { current -> applyAiDraft(current, draft, categories) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AiException) {
+                _state.update { it.copy(aiLoading = false, aiError = e.userMessage) }
+            } catch (e: Throwable) {
+                _state.update { it.copy(aiLoading = false, aiError = e.message ?: "AI 解析失败，请重试") }
+            }
+        }
+    }
+
+    private fun applyAiDraft(
+        current: EventFormUiState,
+        draft: AiEventDraft,
+        categories: List<Category>,
+    ): EventFormUiState {
+        val today = todayStr()
+        val now = java.time.LocalDate.now()
+        val mode = if (draft.mode == "record") "record" else "reminder"
+        val isLunar = mode == "reminder" && draft.calendarType == "lunar"
+        val rawDate = draft.date.ifBlank { today }
+        val parsedDate = parseDate(rawDate) ?: now
+        val date = if (mode == "record") {
+            (if (parsedDate > now) now else parsedDate).toString()
+        } else {
+            parsedDate.toString()
+        }
+        val categoryId = draft.categoryId?.takeIf { id -> categories.any { it.id == id } }
+            ?: current.categoryId?.takeIf { id -> categories.any { it.id == id } }
+            ?: categories.firstOrNull()?.id
+        val repeatUnit = when {
+            mode == "record" -> "none"
+            isLunar -> "year"
+            else -> draft.repeatUnit.takeIf { it in setOf("none", "day", "month", "year") } ?: "none"
+        }
+        val repeatInterval = if (repeatUnit == "none" || isLunar) 1 else draft.repeatInterval.coerceIn(1, 999)
+        val repeatMode = if (mode == "record" || repeatUnit == "none" || isLunar) {
+            "fixed_schedule"
+        } else {
+            draft.repeatMode.takeIf { it in setOf("fixed_schedule", "after_completion") } ?: "fixed_schedule"
+        }
+        return current.copy(
+            title = draft.title.trim().ifBlank { current.title },
+            categoryId = categoryId,
+            mode = mode,
+            leadDays = (if (mode == "record") 0 else draft.leadDays.coerceIn(0, 365)).toString(),
+            calendarType = if (isLunar) "lunar" else "solar",
+            nextDueDate = if (isLunar) current.nextDueDate.ifBlank { today } else date,
+            lunarMonth = if (isLunar) (draft.lunarMonth ?: 1).coerceIn(1, 12) else current.lunarMonth,
+            lunarDay = if (isLunar) (draft.lunarDay ?: 1).coerceIn(1, 30) else current.lunarDay,
+            lunarIsLeap = if (isLunar) draft.lunarIsLeap else false,
+            repeatUnit = repeatUnit,
+            repeatInterval = repeatInterval,
+            repeatMode = repeatMode,
+            note = draft.note,
+            aiLoading = false,
+            aiError = null,
+            aiFilled = true,
+            error = null,
+        )
     }
 
     fun onTitleChange(v: String) = _state.update { it.copy(title = v, error = null) }

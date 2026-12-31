@@ -55,11 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chenghuang.LifeApp
-import com.chenghuang.data.model.AiEventDraft
 import com.chenghuang.data.model.User
 import com.chenghuang.data.remote.ApiException
-import com.chenghuang.ui.ai.AiRecordScreen
-import com.chenghuang.ui.ai.AiRecordViewModel
 import com.chenghuang.ui.calendar.CalendarScreen
 import com.chenghuang.ui.calendar.CalendarViewModel
 import com.chenghuang.ui.event.EventFormScreen
@@ -75,7 +72,6 @@ import com.chenghuang.ui.theme.LtSurface
 import com.chenghuang.ui.timeline.EventDetailSheet
 import com.chenghuang.ui.timeline.TimelineScreen
 import com.chenghuang.ui.timeline.TimelineViewModel
-import com.chenghuang.ui.vm.currentContainer
 import com.chenghuang.ui.vm.rememberVM
 import com.chenghuang.widget.TimelineWidgetUpdater
 import kotlinx.coroutines.CancellationException
@@ -99,10 +95,8 @@ fun MainScreen(
     val timelineVm: TimelineViewModel = rememberVM(key = "timeline-$sessionId") { TimelineViewModel(it.repository) }
     val calendarVm: CalendarViewModel = rememberVM(key = "calendar-$sessionId") { CalendarViewModel(it.repository) }
     val settingsVm: SettingsViewModel = rememberVM(key = "settings-$sessionId") { SettingsViewModel(it.repository, it.prefs) }
-    val aiVm: AiRecordViewModel = rememberVM(key = "ai-$sessionId") { AiRecordViewModel(it.repository, it.aiRecordClient) }
 
     val context = LocalContext.current
-    val container = currentContainer()
     val repository = remember(context) { (context.applicationContext as? LifeApp)?.container?.repository }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -115,9 +109,7 @@ fun MainScreen(
     var formOpen by remember { mutableStateOf(false) }
     var formEventId by remember { mutableStateOf<String?>(null) }
     var formPrefillDate by remember { mutableStateOf<String?>(null) }
-    var formDraft by remember { mutableStateOf<AiEventDraft?>(null) }
     var formInstance by remember { mutableIntStateOf(0) }
-    var aiOpen by remember { mutableStateOf(false) }
     var syncing by remember { mutableStateOf(false) }
     var pendingCount by remember { mutableIntStateOf(0) }
     var lastSyncAt by remember { mutableStateOf<Long?>(repository?.lastSyncAt()) }
@@ -138,10 +130,9 @@ fun MainScreen(
         loggedIn = repo.hasSession()
     }
 
-    fun openForm(eventId: String?, prefillDate: String?, draft: AiEventDraft? = null) {
+    fun openForm(eventId: String?, prefillDate: String?) {
         formEventId = eventId
         formPrefillDate = prefillDate
-        formDraft = draft
         formInstance += 1
         formOpen = true
     }
@@ -302,7 +293,7 @@ fun MainScreen(
                         onSync = { performSync() },
                         onOpenEvent = { detailEventId = it },
                         onCreateEvent = { openForm(null, null) },
-                        onAiRecord = { aiOpen = true },
+                        onAiRecord = { openForm(null, null) },
                         modifier = Modifier.fillMaxSize(),
                     )
                     1 -> CalendarScreen(
@@ -357,37 +348,15 @@ fun MainScreen(
             )
         }
 
-        if (aiOpen) {
-            val prefs = container.prefs
-            AiRecordScreen(
-                vm = aiVm,
-                configured = !prefs.aiBaseUrl.isNullOrBlank() && !prefs.aiApiKey.isNullOrBlank() && !prefs.aiModel.isNullOrBlank(),
-                onDismiss = { aiOpen = false },
-                onOpenSettings = {
-                    aiOpen = false
-                    scope.launch { pagerState.animateScrollToPage(2) }
-                },
-                onParsed = { draft ->
-                    aiOpen = false
-                    openForm(null, null, draft)
-                },
-            )
-        }
-
         if (formOpen) {
             EventFormScreen(
                 eventId = formEventId,
                 prefillDate = formPrefillDate,
-                prefill = formDraft,
                 sessionKey = sessionId,
                 instanceKey = formInstance,
-                onDismiss = {
-                    formOpen = false
-                    formDraft = null
-                },
+                onDismiss = { formOpen = false },
                 onSaved = { message ->
                     formOpen = false
-                    formDraft = null
                     bumpData()
                     scope.launch { snackbarHostState.showSnackbar(message) }
                 },
