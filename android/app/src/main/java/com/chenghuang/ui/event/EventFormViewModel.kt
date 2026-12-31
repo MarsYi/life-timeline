@@ -10,7 +10,6 @@ import com.chenghuang.data.remote.AiException
 import com.chenghuang.data.remote.AiRecordClient
 import com.chenghuang.data.remote.ApiException
 import com.chenghuang.data.repo.LifeRepository
-import com.chenghuang.util.ResolvedQuickTemplate
 import com.chenghuang.util.parseDate
 import com.chenghuang.util.todayStr
 import kotlinx.coroutines.CancellationException
@@ -207,20 +206,6 @@ class EventFormViewModel(
 
     fun onTitleChange(v: String) = _state.update { it.copy(title = v, error = null) }
     fun selectCategory(id: String) = _state.update { it.copy(categoryId = id, error = null) }
-    fun applyTemplate(template: ResolvedQuickTemplate) = _state.update {
-        it.copy(
-            title = template.title,
-            categoryId = template.categoryId,
-            mode = "reminder",
-            calendarType = "solar",
-            nextDueDate = it.nextDueDate.ifBlank { todayStr() },
-            repeatUnit = template.repeatUnit,
-            repeatInterval = 1,
-            repeatMode = "fixed_schedule",
-            leadDays = template.leadDays.toString(),
-            error = null,
-        )
-    }
     fun setMode(mode: String) = _state.update {
         if (mode == "record") {
             val today = todayStr()
