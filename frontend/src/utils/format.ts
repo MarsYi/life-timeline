@@ -30,11 +30,12 @@ export const STATUS_META: Record<EventStatus, { label: string; type: 'error' | '
   upcoming: { label: '即将到期', type: 'info', color: '#A76A1C' },
   later: { label: '未到期', type: 'default', color: '#A39888' },
   completed: { label: '已完成', type: 'success', color: '#4F7A58' },
+  recorded: { label: '已记录', type: 'success', color: '#4F7A58' },
   projected: { label: '预计', type: 'default', color: '#D4C8B8' },
 }
 
 export function statusClass(status: EventStatus | string): string {
-  const key = ['overdue', 'today', 'upcoming', 'later', 'completed', 'projected'].includes(status) ? status : 'later'
+  const key = ['overdue', 'today', 'upcoming', 'later', 'completed', 'recorded', 'projected'].includes(status) ? status : 'later'
   return `lt-pill lt-pill--${key}`
 }
 
@@ -44,6 +45,7 @@ export function statusLabel(status: EventStatus): string {
 
 export function daysText(ev: Pick<EventItem, 'status' | 'days_until'>): string {
   if (ev.status === 'completed') return '已归档'
+  if (ev.status === 'recorded') return '仅记录'
   if (ev.days_until === null || ev.days_until === undefined) return ''
   if (ev.days_until === 0) return '今天'
   if (ev.days_until > 0) return `${ev.days_until} 天后`

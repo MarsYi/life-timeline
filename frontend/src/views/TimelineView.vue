@@ -27,6 +27,11 @@ const page = ref(1)
 const pageSize = 20
 const items = ref<TimelineItem[]>([])
 const total = ref(0)
+const records = ref<TimelineItem[]>([])
+const recordsTotal = ref(0)
+const recordsPage = ref(1)
+const recordsPageSize = 20
+const recordsLoading = ref(false)
 
 const formShow = ref(false)
 const formEventId = ref<string | null>(null)
@@ -195,18 +200,45 @@ async function loadCategories() {
 async function load() {
   loading.value = true
   try {
-    const data = await timelineApi.list({
+    const common = {
       q: q.value.trim() || undefined,
       category_id: categoryId.value || undefined,
-      page: page.value,
-      page_size: pageSize,
-    })
+    }
+    const [data, rec] = await Promise.all([
+      timelineApi.list({ ...common, mode: 'reminder', page: page.value, page_size: pageSize }),
+      timelineApi.list({ ...common, mode: 'record', page: 1, page_size: recordsPageSize }),
+    ])
     items.value = data.items
     total.value = data.total
+    records.value = rec.items
+    recordsTotal.value = rec.total
+    recordsPage.value = 1
   } catch (err) {
     message.error(errorMessage(err))
   } finally {
     loading.value = false
+  }
+}
+
+async function loadMoreRecords() {
+  if (recordsLoading.value || records.value.length >= recordsTotal.value) return
+  recordsLoading.value = true
+  try {
+    const next = recordsPage.value + 1
+    const data = await timelineApi.list({
+      q: q.value.trim() || undefined,
+      category_id: categoryId.value || undefined,
+      mode: 'record',
+      page: next,
+      page_size: recordsPageSize,
+    })
+    recordsPage.value = next
+    recordsTotal.value = data.total
+    records.value = [...records.value, ...data.items]
+  } catch (err) {
+    message.error(errorMessage(err))
+  } finally {
+    recordsLoading.value = false
   }
 }
 
@@ -424,8 +456,8 @@ onMounted(async () => {
       </div>
       <div class="flex items-center gap-2 text-[12px] text-faint">
         <span>
-          <template v-if="filterSummary">当前筛选：{{ filterSummary }} · 共 {{ total }} 条</template>
-          <template v-else>共 {{ total }} 条记录</template>
+          <template v-if="filterSummary">当前筛选：{{ filterSummary }} · 共 {{ total }} 条事件</template>
+          <template v-else>共 {{ total }} 条事件</template>
         </span>
         <button
           type="button"
@@ -616,18 +648,89 @@ onMounted(async () => {
           </template>
         </div>
 
-        <div v-if="!loading && !items.length" class="lt-card py-16 px-6 flex flex-col items-center text-center">
+        <div v-if="!loading && !items.length && !records.length" class="lt-card py-16 px-6 flex flex-col items-center text-center">
           <div class="w-11 h-11 rounded-full border border-line flex items-center justify-center text-faint">
             <AppIcon name="calendar" :size="20" />
           </div>
-          <div class="mt-4 text-[15px] font-medium text-ink">还没有事件记录</div>
-          <p class="mt-1.5 text-[13px] text-muted">先添加一个重要日子，它会出现在时间线上。</p>
+          <div class="mt-4 text-[15px] font-medium text-ink">还没有事件或记录</div>
+          <p class="mt-1.5 text-[13px] text-muted">添加一个需要提醒的事件，或记录一件已经发生的事。</p>
           <n-button class="mt-5" type="primary" @click="openForm">
             <template #icon>
               <AppIcon name="plus" :size="16" />
             </template>
             新建事件
           </n-button>
+        </div>
+
+        <div v-if="records.length" class="space-y-3 pt-5">
+          <div class="flex items-end justify-between gap-3 flex-wrap">
+            <div>
+              <div class="lt-eyebrow mb-1.5">Records</div>
+              <h2 class="text-[17px] sm:text-[19px] font-semibold tracking-[-0.015em] text-ink">往期记录</h2>
+            </div>
+            <div class="text-[12px] text-faint">共 {{ recordsTotal }} 条 · 按发生日期倒序</div>
+          </div>
+          <div class="space-y-2.5">
+            <div
+              v-for="(item, idx) in records"
+              :key="`record-${item.id}`"
+              class="lt-card lt-row-card cursor-pointer p-4 sm:px-[18px] sm:py-[15px] lt-rise"
+              :style="idx < 8 ? { animationDelay: `${idx * 24}ms` } : undefined"
+              @click="openItem(item)"
+            >
+              <div class="flex items-center gap-3 sm:gap-4 min-w-0">
+                <div class="shrink-0 w-[46px] sm:w-[54px] text-center">
+                  <div class="lt-mono text-[10.5px] text-faint leading-none">{{ item.next_due_date.slice(0, 7) }}</div>
+                  <div class="lt-num text-[22px] sm:text-[24px] font-medium text-ink leading-none mt-1.5">
+                    {{ item.next_due_date.slice(8, 10) }}
+                  </div>
+                  <div class="text-[10.5px] text-faint mt-1">{{ weekdayOf(item.next_due_date) }}</div>
+                </div>
+                <CategoryBadge
+                  variant="tile"
+                  size="md"
+                  :category-id="item.category_id"
+                  :name="item.category_name"
+                  class="shrink-0"
+                />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-[14.5px] sm:text-[15.5px] font-semibold tracking-[-0.01em] text-ink break-words">
+                      {{ item.title }}
+                    </h3>
+                    <span :class="statusClass('recorded')">已记录</span>
+                  </div>
+                  <div class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted">
+                    <span class="font-medium" :style="{ color: categoryColor(item) }">{{ item.category_name }}</span>
+                    <span class="text-faint">·</span>
+                    <span class="lt-mono text-[11.5px]">发生于 {{ item.next_due_date }}</span>
+                    <template v-if="item.purchased_on">
+                      <span class="text-faint">·</span>
+                      <span class="lt-mono text-[11.5px]">购入 {{ item.purchased_on }}</span>
+                    </template>
+                    <span class="text-faint">·</span>
+                    <span class="inline-flex items-center gap-1">
+                      <AppIcon name="image" :size="12" />
+                      {{ item.attachment_count ? `${item.attachment_count} 张附件` : '暂无附件' }}
+                    </span>
+                  </div>
+                  <p v-if="item.note" class="text-[12.5px] text-muted mt-2 line-clamp-2 leading-relaxed">
+                    {{ item.note }}
+                  </p>
+                </div>
+                <div v-if="item.cover_thumb_url" class="shrink-0 hidden sm:block">
+                  <img
+                    :src="item.cover_thumb_url"
+                    alt=""
+                    class="w-[54px] h-[54px] rounded-[10px] object-cover border border-line bg-surface-soft"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div v-if="records.length < recordsTotal" class="flex justify-center pt-1">
+            <n-button secondary :loading="recordsLoading" @click="loadMoreRecords">加载更多记录</n-button>
+          </div>
         </div>
       </div>
     </n-spin>

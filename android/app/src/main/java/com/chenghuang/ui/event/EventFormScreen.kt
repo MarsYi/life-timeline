@@ -141,7 +141,12 @@ fun EventFormScreen(
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回", tint = LtInk, modifier = Modifier.size(21.dp))
                 }
                 Text(
-                    text = if (eventId == null) "新建事件" else "编辑事件",
+                    text = when {
+                        eventId == null && state.mode == "record" -> "新建记录"
+                        eventId == null -> "新建事件"
+                        state.mode == "record" -> "编辑记录"
+                        else -> "编辑事件"
+                    },
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = LtInk,
@@ -172,7 +177,24 @@ fun EventFormScreen(
                     }
 
                     LtCard {
-                        val templates = if (eventId == null) quickTemplatesFor(state.categories) else emptyList()
+                        FieldLabel("事件类型")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SelectPill("到期提醒", selected = state.mode != "record") { vm.setMode("reminder") }
+                            SelectPill("仅作记录", selected = state.mode == "record") { vm.setMode("record") }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = if (state.mode == "record") {
+                                "只记录这件事发生的时间，方便日后回顾；不计算到期、不发送提醒。"
+                            } else {
+                                "在到期前按提前天数提醒你，并出现在时间线和日历中。"
+                            },
+                            fontSize = 11.5.sp,
+                            color = LtMuted,
+                            lineHeight = 16.sp,
+                        )
+                        Spacer(Modifier.height(9.dp))
+                        val templates = if (eventId == null && state.mode != "record") quickTemplatesFor(state.categories) else emptyList()
                         if (templates.isNotEmpty()) {
                             FieldLabel("常用模板")
                             Row(
@@ -189,7 +211,7 @@ fun EventFormScreen(
                         CompactTextField(
                             value = state.title,
                             onValueChange = vm::onTitleChange,
-                            placeholder = "例如：爸爸生日、汽车保养、换身份证",
+                            placeholder = if (state.mode == "record") "例如：更换净水器滤芯、补牙记录" else "例如：爸爸生日、汽车保养、换身份证",
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             height = 42,
@@ -202,28 +224,32 @@ fun EventFormScreen(
                             onSelect = vm::selectCategory,
                         )
                         Spacer(Modifier.height(8.dp))
-                        FieldLabel("提前提醒天数")
-                        CompactTextField(
-                            value = state.leadDays,
-                            onValueChange = vm::onLeadDaysChange,
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            suffix = "天",
-                            modifier = Modifier.fillMaxWidth(),
-                            height = 42,
-                        )
+                        if (state.mode != "record") {
+                            FieldLabel("提前提醒天数")
+                            CompactTextField(
+                                value = state.leadDays,
+                                onValueChange = vm::onLeadDaysChange,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                suffix = "天",
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 42,
+                            )
+                        }
                     }
 
                     LtCard {
-                        FieldLabel("日期类型")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SelectPill("公历", selected = state.calendarType == "solar") { vm.setCalendarType("solar") }
-                            SelectPill("农历", selected = state.calendarType == "lunar") { vm.setCalendarType("lunar") }
+                        if (state.mode != "record") {
+                            FieldLabel("日期类型")
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                SelectPill("公历", selected = state.calendarType == "solar") { vm.setCalendarType("solar") }
+                                SelectPill("农历", selected = state.calendarType == "lunar") { vm.setCalendarType("lunar") }
+                            }
+                            Spacer(Modifier.height(9.dp))
                         }
-                        Spacer(Modifier.height(9.dp))
 
-                        if (state.calendarType == "solar") {
-                            FieldLabel("下次到期日期", required = true)
+                        if (state.mode == "record" || state.calendarType == "solar") {
+                            FieldLabel(if (state.mode == "record") "发生日期" else "下次到期日期", required = true)
                             Box {
                                 Row(
                                     modifier = Modifier
@@ -248,6 +274,7 @@ fun EventFormScreen(
                                     modifier = Modifier.matchParentSize().clickable { showDatePicker = true },
                                 )
                             }
+                            if (state.mode != "record") {
                             Spacer(Modifier.height(10.dp))
                             HorizontalDivider(color = LtLine)
                             Spacer(Modifier.height(9.dp))
@@ -304,6 +331,7 @@ fun EventFormScreen(
                                     color = LtMuted,
                                     lineHeight = 16.sp,
                                 )
+                            }
                             }
                         } else {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +449,7 @@ fun EventFormScreen(
                             Spacer(Modifier.width(8.dp))
                             Text("保存中…", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         } else {
-                            Text("保存事件", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text(if (state.mode == "record") "保存记录" else "保存事件", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }

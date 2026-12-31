@@ -48,6 +48,26 @@ class EventRulesTest {
     }
 
     @Test
+    fun recordEventNeverEntersDueOrOverdueState() {
+        val record = EventItem(
+            id = "r1",
+            title = "更换滤芯",
+            categoryId = "c1",
+            mode = "record",
+            nextDueDate = "2026-12-10",
+            repeatUnit = "none",
+            leadDays = 7,
+            status = "overdue",
+            daysUntil = -9,
+        )
+        val projected = record.withEffectiveSchedule(today)
+        assertEquals("2026-12-10", projected.nextDueDate)
+        assertEquals("recorded", projected.status)
+        assertNull(projected.daysUntil)
+        assertEquals("仅记录", projected.repeatLabel)
+    }
+
+    @Test
     fun anniversaryUsesTodayStatusOnTheDay() {
         val projected = anniversary().withEffectiveSchedule(LocalDate.of(2027, 5, 21))
         assertEquals("2027-05-21", projected.nextDueDate)

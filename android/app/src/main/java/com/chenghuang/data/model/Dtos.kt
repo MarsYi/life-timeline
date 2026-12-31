@@ -67,6 +67,7 @@ data class EventItem(
     val title: String,
     @SerialName("category_id") val categoryId: String,
     @SerialName("category_name") val categoryName: String = "",
+    val mode: String = "reminder",
     @SerialName("calendar_type") val calendarType: String = "solar",
     @SerialName("lunar_month") val lunarMonth: Int? = null,
     @SerialName("lunar_day") val lunarDay: Int? = null,
@@ -104,6 +105,7 @@ data class TimelineItem(
     @SerialName("sort_date") val sortDate: String = "",
     @SerialName("category_id") val categoryId: String = "",
     @SerialName("category_name") val categoryName: String = "",
+    val mode: String = "reminder",
     @SerialName("calendar_type") val calendarType: String = "solar",
     @SerialName("lunar_label") val lunarLabel: String? = null,
     @SerialName("next_due_date") val nextDueDate: String = "",
@@ -223,6 +225,7 @@ data class CompleteRequest(
 data class EventPayload(
     val title: String,
     @SerialName("category_id") val categoryId: String,
+    val mode: String = "reminder",
     @SerialName("calendar_type") val calendarType: String = "solar",
     @SerialName("lunar_month") val lunarMonth: Int? = null,
     @SerialName("lunar_day") val lunarDay: Int? = null,

@@ -74,6 +74,7 @@ class Event(Base):
     title: Mapped[str] = mapped_column(String(191), nullable=False)
     category_id: Mapped[str] = mapped_column(String(36), ForeignKey("categories.id"), nullable=False)
     calendar_type: Mapped[str] = mapped_column(String(10), default="solar", nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), default="reminder", nullable=False)
     lunar_month: Mapped[int | None] = mapped_column(SmallInteger)
     lunar_day: Mapped[int | None] = mapped_column(SmallInteger)
     lunar_is_leap: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

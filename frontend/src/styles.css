@@ -189,6 +189,11 @@ body {
   background: var(--lt-green-soft);
 }
 
+.lt-pill--recorded {
+  color: #3c6b47;
+  background: var(--lt-green-soft);
+}
+
 .lt-pill--projected {
   color: var(--lt-faint);
   background: transparent;

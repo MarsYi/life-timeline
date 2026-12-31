@@ -60,13 +60,16 @@ export interface EventLog {
   note: string
 }
 
-export type EventStatus = 'overdue' | 'today' | 'upcoming' | 'later' | 'completed' | 'projected'
+export type EventMode = 'reminder' | 'record'
+
+export type EventStatus = 'overdue' | 'today' | 'upcoming' | 'later' | 'completed' | 'projected' | 'recorded'
 
 export interface EventItem {
   id: string
   title: string
   category_id: string
   category_name: string
+  mode: EventMode
   calendar_type: 'solar' | 'lunar'
   lunar_month: number | null
   lunar_day: number | null
@@ -100,6 +103,7 @@ export interface TimelineItem {
   created_at: string
   category_id: string
   category_name: string
+  mode: EventMode
   calendar_type: 'solar' | 'lunar'
   lunar_label: string | null
   next_due_date: string

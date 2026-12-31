@@ -52,7 +52,7 @@ def collect_digest(db: OrmSession, today: date | None = None) -> dict:
     today = today or today_local()
     events = (
         db.query(Event)
-        .filter(Event.deleted_at.is_(None), Event.archived.is_(False))
+        .filter(Event.deleted_at.is_(None), Event.archived.is_(False), Event.mode != "record")
         .order_by(Event.next_due_date.asc(), Event.created_at.asc())
         .all()
     )

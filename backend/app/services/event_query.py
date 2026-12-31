@@ -37,6 +37,7 @@ def card_fields(event: Event, today: date) -> dict:
         "title": event.title,
         "category_id": event.category_id,
         "category_name": cat.name if cat else "",
+        "mode": getattr(event, "mode", "reminder") or "reminder",
         "calendar_type": event.calendar_type,
         "lunar_month": event.lunar_month,
         "lunar_day": event.lunar_day,
@@ -169,11 +170,17 @@ def list_timeline(
     *,
     q: str | None = None,
     category_id: str | None = None,
+    mode: str | None = None,
     page: int = 1,
     page_size: int = 20,
 ) -> dict:
     today = today_local()
     rows = query_events(db, q=q, category_id=category_id, include_archived=True)
+    if mode == "record":
+        rows = [ev for ev in rows if (getattr(ev, "mode", "reminder") or "reminder") == "record"]
+        rows.sort(key=lambda ev: (ev.next_due_date, ev.created_at), reverse=True)
+    elif mode == "reminder":
+        rows = [ev for ev in rows if (getattr(ev, "mode", "reminder") or "reminder") != "record"]
     total = len(rows)
     start = (page - 1) * page_size
     page_rows = rows[start:start + page_size]

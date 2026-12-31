@@ -24,6 +24,7 @@ data class EventFormUiState(
     val title: String = "",
     val categories: List<Category> = emptyList(),
     val categoryId: String? = null,
+    val mode: String = "reminder",
     val leadDays: String = "7",
     val calendarType: String = "solar",
     val nextDueDate: String = "",
@@ -59,9 +60,10 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
                             categories = categories.ifEmpty { it.categories },
                             title = ev.title,
                             categoryId = ev.categoryId,
+                            mode = if (ev.mode == "record") "record" else "reminder",
                             leadDays = ev.leadDays.toString(),
                             calendarType = ev.calendarType,
-                            nextDueDate = if (ev.calendarType == "solar") ev.nextDueDate else "",
+                            nextDueDate = if (ev.mode == "record" || ev.calendarType == "solar") ev.nextDueDate else "",
                             lunarMonth = ev.lunarMonth ?: 1,
                             lunarDay = ev.lunarDay ?: 1,
                             lunarIsLeap = ev.lunarIsLeap,
@@ -101,6 +103,7 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
         it.copy(
             title = template.title,
             categoryId = template.categoryId,
+            mode = "reminder",
             calendarType = "solar",
             nextDueDate = it.nextDueDate.ifBlank { todayStr() },
             repeatUnit = template.repeatUnit,
@@ -110,6 +113,30 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
             error = null,
         )
     }
+    fun setMode(mode: String) = _state.update {
+        if (mode == "record") {
+            val today = todayStr()
+            val due = it.nextDueDate
+            val dueDate = parseDate(due)
+            val fallback = if (dueDate == null || dueDate > java.time.LocalDate.now()) today else due
+            it.copy(
+                mode = "record",
+                calendarType = "solar",
+                nextDueDate = fallback,
+                repeatUnit = "none",
+                repeatInterval = 1,
+                repeatMode = "fixed_schedule",
+                error = null,
+            )
+        } else {
+            it.copy(
+                mode = "reminder",
+                nextDueDate = it.nextDueDate.ifBlank { todayStr() },
+                error = null,
+            )
+        }
+    }
+
     fun onLeadDaysChange(v: String) = _state.update { it.copy(leadDays = v.filter { c -> c.isDigit() }.take(3)) }
     fun onNoteChange(v: String) = _state.update { it.copy(note = v) }
     fun setNextDueDate(v: String) = _state.update { it.copy(nextDueDate = v, error = null) }
@@ -188,51 +215,78 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
             _state.update { it.copy(error = "请选择分类") }
             return
         }
-        val lead = s.leadDays.trim().toIntOrNull()
-        if (lead == null || lead !in 0..365) {
-            _state.update { it.copy(error = "提前提醒天数需为 0–365 的整数") }
-            return
-        }
-
+        val isRecord = s.mode == "record"
         val payload: EventPayload
-        if (s.calendarType == "lunar") {
-            payload = EventPayload(
-                title = title,
-                categoryId = categoryId,
-                calendarType = "lunar",
-                lunarMonth = s.lunarMonth,
-                lunarDay = s.lunarDay,
-                lunarIsLeap = s.lunarIsLeap,
-                nextDueDate = null,
-                repeatUnit = "year",
-                repeatInterval = 1,
-                repeatMode = "fixed_schedule",
-                leadDays = lead,
-                note = s.note.trim(),
-            )
-        } else {
-            if (parseDate(s.nextDueDate) == null) {
-                _state.update { it.copy(error = "请选择有效的下次到期日期") }
+        if (isRecord) {
+            val occurred = parseDate(s.nextDueDate)
+            if (occurred == null) {
+                _state.update { it.copy(error = "请选择有效的发生日期") }
+                return
+            }
+            if (occurred > java.time.LocalDate.now()) {
+                _state.update { it.copy(error = "发生日期不能晚于今天") }
                 return
             }
             payload = EventPayload(
                 title = title,
                 categoryId = categoryId,
+                mode = "record",
                 calendarType = "solar",
                 nextDueDate = s.nextDueDate,
-                repeatUnit = s.repeatUnit,
-                repeatInterval = if (s.repeatUnit == "none") 1 else s.repeatInterval.coerceIn(1, 999),
-                repeatMode = if (s.repeatUnit == "none") "fixed_schedule" else s.repeatMode,
-                leadDays = lead,
+                repeatUnit = "none",
+                repeatInterval = 1,
+                repeatMode = "fixed_schedule",
+                leadDays = 0,
                 note = s.note.trim(),
             )
+        } else {
+            val lead = s.leadDays.trim().toIntOrNull()
+            if (lead == null || lead !in 0..365) {
+                _state.update { it.copy(error = "提前提醒天数需为 0–365 的整数") }
+                return
+            }
+            if (s.calendarType == "lunar") {
+                payload = EventPayload(
+                    title = title,
+                    categoryId = categoryId,
+                    mode = "reminder",
+                    calendarType = "lunar",
+                    lunarMonth = s.lunarMonth,
+                    lunarDay = s.lunarDay,
+                    lunarIsLeap = s.lunarIsLeap,
+                    nextDueDate = null,
+                    repeatUnit = "year",
+                    repeatInterval = 1,
+                    repeatMode = "fixed_schedule",
+                    leadDays = lead,
+                    note = s.note.trim(),
+                )
+            } else {
+                if (parseDate(s.nextDueDate) == null) {
+                    _state.update { it.copy(error = "请选择有效的下次到期日期") }
+                    return
+                }
+                payload = EventPayload(
+                    title = title,
+                    categoryId = categoryId,
+                    mode = "reminder",
+                    calendarType = "solar",
+                    nextDueDate = s.nextDueDate,
+                    repeatUnit = s.repeatUnit,
+                    repeatInterval = if (s.repeatUnit == "none") 1 else s.repeatInterval.coerceIn(1, 999),
+                    repeatMode = if (s.repeatUnit == "none") "fixed_schedule" else s.repeatMode,
+                    leadDays = lead,
+                    note = s.note.trim(),
+                )
+            }
         }
 
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
                 val saved = if (eventId == null) repo.createEvent(payload) else repo.updateEvent(eventId, payload)
-                var message = if (eventId == null) "事件已创建（保存在本机）" else "事件已更新（保存在本机）"
+                val noun = if (isRecord) "记录" else "事件"
+                var message = if (eventId == null) "${noun}已创建（保存在本机）" else "${noun}已更新（保存在本机）"
                 if (s.pendingFiles.isNotEmpty()) {
                     try {
                         repo.uploadAttachments(saved.id, s.pendingFiles)

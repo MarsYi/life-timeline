@@ -43,7 +43,7 @@ object TimelineWidgetUpdater {
                     WidgetSnapshot(highlights = CalendarHighlightsCalc.build(today))
                 } else {
                     val events = container.repository.widgetEvents()
-                        .filter { !it.archived && it.status != "completed" }
+                        .filter { it.mode != "record" && !it.archived && it.status != "completed" }
                         .sortedWith(TIMELINE_ORDER)
                     val highlights = runCatching { container.repository.holidayHighlights().data }
                         .getOrNull()
@@ -101,7 +101,7 @@ object TimelineWidgetRenderer {
 
         val maxEvents = if (large) 4 else 3
         val events = snapshot.events
-            .filter { !it.archived && it.status != "completed" }
+            .filter { it.mode != "record" && !it.archived && it.status != "completed" }
             .sortedWith(TIMELINE_ORDER)
             .take(maxEvents)
         views.removeAllViews(R.id.widget_events_container)

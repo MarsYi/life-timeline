@@ -21,11 +21,13 @@ class ReminderPlannerTest {
         repeatInterval: Int = 1,
         anchorMonth: Int? = null,
         anchorDay: Int? = null,
+        mode: String = "reminder",
     ) = EventItem(
         id = id,
         title = title,
         categoryId = "c1",
         categoryName = "证件",
+        mode = mode,
         nextDueDate = due,
         calendarType = calendarType,
         repeatUnit = repeatUnit,
@@ -82,6 +84,17 @@ class ReminderPlannerTest {
     fun skipsOverdueOneTimeEvent() {
         val now = LocalDateTime.of(2026, 12, 25, 12, 0)
         val plan = ReminderPlanner.plan(listOf(event(id = "a", due = "2026-12-20", leadDays = 7)), now)
+        assertTrue(plan.notices.isEmpty())
+        assertNull(plan.nextTriggerMillis)
+    }
+
+    @Test
+    fun skipsRecordEvent() {
+        val now = LocalDateTime.of(2026, 12, 15, 12, 0)
+        val plan = ReminderPlanner.plan(
+            listOf(event(id = "r", due = "2026-12-20", leadDays = 0, mode = "record")),
+            now,
+        )
         assertTrue(plan.notices.isEmpty())
         assertNull(plan.nextTriggerMillis)
     }

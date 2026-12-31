@@ -18,7 +18,7 @@ import {
 import { attachmentApi, eventApi } from '../api'
 import { errorMessage } from '../api/http'
 import type { Attachment, Category, EventItem } from '../types'
-import { fmtSize } from '../utils/format'
+import { fmtSize, todayStr } from '../utils/format'
 import { categoryTheme, isApplianceCategory } from '../utils/category'
 import { clipboardImageFiles, filterValidImages } from '../utils/attachment'
 import EventAttachments from './EventAttachments.vue'
@@ -41,6 +41,7 @@ const pendingFiles = ref<File[]>([])
 const form = reactive({
   title: '',
   category_id: '',
+  mode: 'reminder' as 'reminder' | 'record',
   calendar_type: 'solar' as 'solar' | 'lunar',
   lunar_month: 8 as number | null,
   lunar_day: 15 as number | null,
@@ -55,7 +56,11 @@ const form = reactive({
 })
 
 const isEdit = computed(() => !!props.eventId)
-const title = computed(() => (isEdit.value ? '编辑事件' : '新建事件'))
+const isRecord = computed(() => form.mode === 'record')
+const title = computed(() => {
+  if (isEdit.value) return isRecord.value ? '编辑记录' : '编辑事件'
+  return isRecord.value ? '新建记录' : '新建事件'
+})
 const selectedCategory = computed(() => props.categories.find((c) => c.id === form.category_id))
 const isAppliance = computed(() => isApplianceCategory(form.category_id, selectedCategory.value?.name))
 
@@ -131,6 +136,7 @@ const quickTemplates = computed<QuickTemplate[]>(() => {
 function applyTemplate(t: QuickTemplate) {
   form.title = t.title
   form.category_id = t.categoryId
+  form.mode = 'reminder'
   form.calendar_type = 'solar'
   form.repeat_unit = t.repeatUnit
   form.repeat_interval = 1
@@ -141,6 +147,7 @@ function applyTemplate(t: QuickTemplate) {
 function reset() {
   form.title = ''
   form.category_id = props.categories[0]?.id || ''
+  form.mode = 'reminder'
   form.calendar_type = 'solar'
   form.lunar_month = 8
   form.lunar_day = 15
@@ -159,11 +166,12 @@ function reset() {
 function fill(ev: EventItem) {
   form.title = ev.title
   form.category_id = ev.category_id
+  form.mode = ev.mode === 'record' ? 'record' : 'reminder'
   form.calendar_type = ev.calendar_type
   form.lunar_month = ev.lunar_month
   form.lunar_day = ev.lunar_day
   form.lunar_is_leap = ev.lunar_is_leap
-  form.next_due_date = ev.calendar_type === 'solar' ? ev.next_due_date : null
+  form.next_due_date = (form.mode === 'record' || ev.calendar_type === 'solar') ? ev.next_due_date : null
   form.purchased_on = ev.purchased_on ?? null
   form.repeat_unit = ev.repeat_unit
   form.repeat_interval = ev.repeat_interval || 1
@@ -205,8 +213,24 @@ watch(isAppliance, (appliance) => {
 })
 
 watch(
+  () => form.mode,
+  (mode) => {
+    if (mode === 'record') {
+      if (!form.next_due_date || form.next_due_date > todayStr()) form.next_due_date = todayStr()
+      form.calendar_type = 'solar'
+      form.repeat_unit = 'none'
+      form.repeat_interval = 1
+      form.repeat_mode = 'fixed_schedule'
+    } else if (!form.next_due_date) {
+      form.next_due_date = todayStr()
+    }
+  },
+)
+
+watch(
   () => form.calendar_type,
   (cal) => {
+    if (form.mode === 'record') return
     if (cal === 'lunar') {
       form.repeat_unit = 'year'
       form.repeat_interval = 1
@@ -214,6 +238,12 @@ watch(
     }
   },
 )
+
+function isFutureDate(ts: number): boolean {
+  const end = new Date()
+  end.setHours(23, 59, 59, 999)
+  return ts > end.getTime()
+}
 
 function pickFiles() {
   attachmentInput.value?.click()
@@ -261,43 +291,71 @@ async function removeExistingAttachment(id: string) {
 
 async function submit() {
   if (!form.title.trim()) {
-    message.warning('请填写事件标题')
+    message.warning(isRecord.value ? '请填写记录标题' : '请填写事件标题')
     return
   }
   if (!form.category_id) {
     message.warning('请选择分类')
     return
   }
-  if (form.calendar_type === 'solar' && !form.next_due_date) {
-    message.warning('请选择到期日期')
-    return
-  }
-  if (form.calendar_type === 'lunar' && (!form.lunar_month || !form.lunar_day)) {
-    message.warning('请选择农历月日')
-    return
-  }
-  const payload: Record<string, any> = {
-    title: form.title.trim(),
-    category_id: form.category_id,
-    calendar_type: form.calendar_type,
-    lead_days: form.lead_days ?? 7,
-    note: form.note.trim(),
-    purchased_on: isAppliance.value ? (form.purchased_on || null) : null,
-  }
-  if (form.calendar_type === 'lunar') {
-    payload.lunar_month = form.lunar_month
-    payload.lunar_day = form.lunar_day
-    payload.lunar_is_leap = form.lunar_is_leap
-    payload.repeat_unit = 'year'
-    payload.repeat_interval = 1
-    payload.repeat_mode = 'fixed_schedule'
+
+  let payload: Record<string, any>
+  if (form.mode === 'record') {
+    if (!form.next_due_date) {
+      message.warning('请选择发生日期')
+      return
+    }
+    if (form.next_due_date > todayStr()) {
+      message.warning('发生日期不能晚于今天')
+      return
+    }
+    payload = {
+      title: form.title.trim(),
+      category_id: form.category_id,
+      mode: 'record',
+      calendar_type: 'solar',
+      next_due_date: form.next_due_date,
+      repeat_unit: 'none',
+      repeat_interval: 1,
+      repeat_mode: 'fixed_schedule',
+      lead_days: 0,
+      note: form.note.trim(),
+      purchased_on: isAppliance.value ? (form.purchased_on || null) : null,
+    }
   } else {
-    payload.next_due_date = form.next_due_date
-    payload.repeat_unit = form.repeat_unit
-    payload.repeat_interval = form.repeat_unit === 'none' ? 1 : (form.repeat_interval || 1)
-    payload.repeat_mode = form.repeat_unit === 'none' ? 'fixed_schedule' : form.repeat_mode
+    if (form.calendar_type === 'solar' && !form.next_due_date) {
+      message.warning('请选择到期日期')
+      return
+    }
+    if (form.calendar_type === 'lunar' && (!form.lunar_month || !form.lunar_day)) {
+      message.warning('请选择农历月日')
+      return
+    }
+    payload = {
+      title: form.title.trim(),
+      category_id: form.category_id,
+      mode: 'reminder',
+      calendar_type: form.calendar_type,
+      lead_days: form.lead_days ?? 7,
+      note: form.note.trim(),
+      purchased_on: isAppliance.value ? (form.purchased_on || null) : null,
+    }
+    if (form.calendar_type === 'lunar') {
+      payload.lunar_month = form.lunar_month
+      payload.lunar_day = form.lunar_day
+      payload.lunar_is_leap = form.lunar_is_leap
+      payload.repeat_unit = 'year'
+      payload.repeat_interval = 1
+      payload.repeat_mode = 'fixed_schedule'
+    } else {
+      payload.next_due_date = form.next_due_date
+      payload.repeat_unit = form.repeat_unit
+      payload.repeat_interval = form.repeat_unit === 'none' ? 1 : (form.repeat_interval || 1)
+      payload.repeat_mode = form.repeat_unit === 'none' ? 'fixed_schedule' : form.repeat_mode
+    }
   }
 
+  const noun = form.mode === 'record' ? '记录' : '事件'
   saving.value = true
   try {
     let saved: EventItem
@@ -309,15 +367,15 @@ async function submit() {
     if (pendingFiles.value.length) {
       try {
         await attachmentApi.upload(saved.id, pendingFiles.value)
-        message.success(isEdit.value ? '事件与附件已保存' : '事件与附件已创建')
+        message.success(isEdit.value ? `${noun}与附件已保存` : `${noun}与附件已创建`)
       } catch (err) {
         message.warning(
-          `事件已保存，但附件上传失败：${errorMessage(err)}。可在事件详情中重新添加附件。`,
+          `${noun}已保存，但附件上传失败：${errorMessage(err)}。可在${noun}详情中重新添加附件。`,
           { duration: 8000 },
         )
       }
     } else {
-      message.success(isEdit.value ? '事件已保存' : '事件已创建')
+      message.success(isEdit.value ? `${noun}已保存` : `${noun}已创建`)
     }
     emit('saved', saved)
     emit('update:show', false)
@@ -334,7 +392,18 @@ async function submit() {
     <n-drawer-content :title="title" closable>
       <n-spin :show="loading">
         <n-form label-placement="top">
-          <n-form-item v-if="!isEdit && quickTemplates.length" label="常用模板">
+          <n-form-item label="事件类型">
+            <div class="w-full">
+              <n-radio-group v-model:value="form.mode">
+                <n-radio-button value="reminder">到期提醒</n-radio-button>
+                <n-radio-button value="record">仅作记录</n-radio-button>
+              </n-radio-group>
+              <p class="text-[12px] text-faint mt-2 mb-0 leading-relaxed">
+                {{ isRecord ? '只记录这件事发生的时间，方便日后回顾；不计算到期、不发送提醒。' : '在到期前按提前天数提醒你，并出现在时间线和日历中。' }}
+              </p>
+            </div>
+          </n-form-item>
+          <n-form-item v-if="!isEdit && !isRecord && quickTemplates.length" label="常用模板">
             <div class="flex flex-wrap gap-2">
               <n-button v-for="t in quickTemplates" :key="t.key" size="small" secondary @click="applyTemplate(t)">
                 {{ t.label }}
@@ -342,7 +411,11 @@ async function submit() {
             </div>
           </n-form-item>
           <n-form-item label="事件标题" required>
-            <n-input v-model:value="form.title" placeholder="例如：爸爸生日、汽车保养、换身份证" maxlength="191" />
+            <n-input
+              v-model:value="form.title"
+              :placeholder="isRecord ? '例如：更换净水器滤芯、补牙记录' : '例如：爸爸生日、汽车保养、换身份证'"
+              maxlength="191"
+            />
           </n-form-item>
           <n-form-item label="分类" required>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full">
@@ -370,71 +443,86 @@ async function submit() {
               placeholder="选择购买日期，方便记录质保和使用时长"
             />
           </n-form-item>
-          <div class="grid grid-cols-2 gap-3">
-            <n-form-item label="提前提醒天数">
-              <n-input-number v-model:value="form.lead_days" :min="0" :max="365" :show-button="false" style="width: 100%">
-                <template #suffix>天</template>
-              </n-input-number>
-            </n-form-item>
-            <n-form-item label="日期类型">
-              <n-radio-group v-model:value="form.calendar_type">
-                <n-radio-button value="solar">公历</n-radio-button>
-                <n-radio-button value="lunar">农历</n-radio-button>
-              </n-radio-group>
-            </n-form-item>
-          </div>
-
-          <template v-if="form.calendar_type === 'solar'">
-            <n-form-item label="下次到期日期" required>
-              <n-date-picker v-model:formatted-value="form.next_due_date" value-format="yyyy-MM-dd" type="date" clearable style="width: 100%" placeholder="选择日期" />
+          <template v-if="isRecord">
+            <n-form-item label="发生日期" required>
+              <n-date-picker
+                v-model:formatted-value="form.next_due_date"
+                value-format="yyyy-MM-dd"
+                type="date"
+                clearable
+                style="width: 100%"
+                placeholder="选择发生日期（不能晚于今天）"
+                :is-date-disabled="isFutureDate"
+              />
             </n-form-item>
           </template>
           <template v-else>
-            <div class="grid grid-cols-3 gap-3">
-              <n-form-item label="农历月" required>
-                <n-select v-model:value="form.lunar_month" :options="lunarMonths" />
-              </n-form-item>
-              <n-form-item label="农历日" required>
-                <n-select v-model:value="form.lunar_day" :options="lunarDays" />
-              </n-form-item>
-              <n-form-item label="闰月">
-                <div class="h-10 flex items-center">
-                  <n-checkbox v-model:checked="form.lunar_is_leap">闰月</n-checkbox>
-                </div>
-              </n-form-item>
-            </div>
-            <p class="text-[12px] text-faint -mt-2 mb-4 leading-relaxed">
-              农历事件按每年农历固定日期重复；当年若无对应闰月会自动按普通同月计算，农历三十缺失时按廿九。下次公历日期将在保存后自动换算。
-            </p>
-          </template>
-
-          <template v-if="form.calendar_type === 'solar'">
             <div class="grid grid-cols-2 gap-3">
-              <n-form-item label="重复规则">
-                <n-select v-model:value="form.repeat_unit" :options="repeatUnitOptions" />
-              </n-form-item>
-              <n-form-item v-if="form.repeat_unit !== 'none'" label="间隔">
-                <n-input-number v-model:value="form.repeat_interval" :min="1" :max="999" :show-button="false" style="width: 100%">
-                  <template #suffix>每 {{ repeatUnitLabel }}</template>
+              <n-form-item label="提前提醒天数">
+                <n-input-number v-model:value="form.lead_days" :min="0" :max="365" :show-button="false" style="width: 100%">
+                  <template #suffix>天</template>
                 </n-input-number>
               </n-form-item>
-            </div>
-            <template v-if="form.repeat_unit !== 'none'">
-              <n-form-item label="推进方式">
-                <n-radio-group v-model:value="form.repeat_mode" class="flex flex-wrap gap-2">
-                  <n-radio-button value="fixed_schedule">固定日期推进</n-radio-button>
-                  <n-radio-button value="after_completion">完成后推进</n-radio-button>
+              <n-form-item label="日期类型">
+                <n-radio-group v-model:value="form.calendar_type">
+                  <n-radio-button value="solar">公历</n-radio-button>
+                  <n-radio-button value="lunar">农历</n-radio-button>
                 </n-radio-group>
               </n-form-item>
+            </div>
+
+            <template v-if="form.calendar_type === 'solar'">
+              <n-form-item label="下次到期日期" required>
+                <n-date-picker v-model:formatted-value="form.next_due_date" value-format="yyyy-MM-dd" type="date" clearable style="width: 100%" placeholder="选择日期" />
+              </n-form-item>
+            </template>
+            <template v-else>
+              <div class="grid grid-cols-3 gap-3">
+                <n-form-item label="农历月" required>
+                  <n-select v-model:value="form.lunar_month" :options="lunarMonths" />
+                </n-form-item>
+                <n-form-item label="农历日" required>
+                  <n-select v-model:value="form.lunar_day" :options="lunarDays" />
+                </n-form-item>
+                <n-form-item label="闰月">
+                  <div class="h-10 flex items-center">
+                    <n-checkbox v-model:checked="form.lunar_is_leap">闰月</n-checkbox>
+                  </div>
+                </n-form-item>
+              </div>
               <p class="text-[12px] text-faint -mt-2 mb-4 leading-relaxed">
-                {{
-                  form.repeat_unit === 'year' && form.repeat_mode === 'fixed_schedule'
-                    ? '每年固定日期（纪念日/生日）会记录最初发生的日期，并自动滚动到下一个周年日提醒，不会显示逾期。'
-                    : form.repeat_mode === 'fixed_schedule'
-                      ? '固定日期推进：点击「完成」后，从原到期日顺延一个周期；到期未完成会一直显示为逾期。'
-                      : '完成后推进：下一次到期日 = 实际完成日 + 周期（适合保养等按实际完成时间计算的周期）；到期未完成会一直显示为逾期。'
-                }}
+                农历事件按每年农历固定日期重复；当年若无对应闰月会自动按普通同月计算，农历三十缺失时按廿九。下次公历日期将在保存后自动换算。
               </p>
+            </template>
+
+            <template v-if="form.calendar_type === 'solar'">
+              <div class="grid grid-cols-2 gap-3">
+                <n-form-item label="重复规则">
+                  <n-select v-model:value="form.repeat_unit" :options="repeatUnitOptions" />
+                </n-form-item>
+                <n-form-item v-if="form.repeat_unit !== 'none'" label="间隔">
+                  <n-input-number v-model:value="form.repeat_interval" :min="1" :max="999" :show-button="false" style="width: 100%">
+                    <template #suffix>每 {{ repeatUnitLabel }}</template>
+                  </n-input-number>
+                </n-form-item>
+              </div>
+              <template v-if="form.repeat_unit !== 'none'">
+                <n-form-item label="推进方式">
+                  <n-radio-group v-model:value="form.repeat_mode" class="flex flex-wrap gap-2">
+                    <n-radio-button value="fixed_schedule">固定日期推进</n-radio-button>
+                    <n-radio-button value="after_completion">完成后推进</n-radio-button>
+                  </n-radio-group>
+                </n-form-item>
+                <p class="text-[12px] text-faint -mt-2 mb-4 leading-relaxed">
+                  {{
+                    form.repeat_unit === 'year' && form.repeat_mode === 'fixed_schedule'
+                      ? '每年固定日期（纪念日/生日）会记录最初发生的日期，并自动滚动到下一个周年日提醒，不会显示逾期。'
+                      : form.repeat_mode === 'fixed_schedule'
+                        ? '固定日期推进：点击「完成」后，从原到期日顺延一个周期；到期未完成会一直显示为逾期。'
+                        : '完成后推进：下一次到期日 = 实际完成日 + 周期（适合保养等按实际完成时间计算的周期）；到期未完成会一直显示为逾期。'
+                  }}
+                </p>
+              </template>
             </template>
           </template>
 
@@ -486,7 +574,9 @@ async function submit() {
       <template #footer>
         <div class="flex justify-end gap-2">
           <n-button @click="emit('update:show', false)">取消</n-button>
-          <n-button type="primary" :loading="saving" @click="submit">{{ isEdit ? '保存修改' : '创建事件' }}</n-button>
+          <n-button type="primary" :loading="saving" @click="submit">
+            {{ isEdit ? '保存修改' : isRecord ? '创建记录' : '创建事件' }}
+          </n-button>
         </div>
       </template>
     </n-drawer-content>

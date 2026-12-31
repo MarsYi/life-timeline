@@ -32,7 +32,22 @@ def create_event(db: OrmSession, payload: EventCreate, today: date | None = None
     today = today or today_local()
     get_category_or_404(db, payload.category_id)
     values = payload.model_dump()
-    if values.get("lead_days") is None:
+    mode = values.get("mode") or "reminder"
+    if mode == "record":
+        due = values.get("next_due_date")
+        if due is None:
+            raise HTTPException(status_code=422, detail="记录事件需要填写发生日期")
+        if due > today:
+            raise HTTPException(status_code=422, detail="记录日期不能晚于今天")
+        values["calendar_type"] = "solar"
+        values["lunar_month"] = None
+        values["lunar_day"] = None
+        values["lunar_is_leap"] = False
+        values["repeat_unit"] = "none"
+        values["repeat_interval"] = 1
+        values["repeat_mode"] = "fixed_schedule"
+        values["lead_days"] = 0
+    elif values.get("lead_days") is None:
         try:
             values["lead_days"] = int(get_setting(db, "default_lead_days", "7") or 7)
         except ValueError:
@@ -43,6 +58,7 @@ def create_event(db: OrmSession, payload: EventCreate, today: date | None = None
         id=str(uuid.uuid4()),
         title=values["title"].strip(),
         category_id=values["category_id"],
+        mode=mode,
         calendar_type=values["calendar_type"],
         lunar_month=values.get("lunar_month"),
         lunar_day=values.get("lunar_day"),
@@ -78,6 +94,7 @@ def update_event(db: OrmSession, event: Event, payload: EventUpdate, today: date
     merged = {
         "title": raw.get("title", event.title),
         "category_id": raw.get("category_id", event.category_id),
+        "mode": raw.get("mode") or getattr(event, "mode", "reminder") or "reminder",
         "calendar_type": raw.get("calendar_type", event.calendar_type),
         "lunar_month": raw.get("lunar_month", event.lunar_month),
         "lunar_day": raw.get("lunar_day", event.lunar_day),
@@ -92,18 +109,35 @@ def update_event(db: OrmSession, event: Event, payload: EventUpdate, today: date
         "anchor_month": event.anchor_month,
         "anchor_day": event.anchor_day,
     }
-    schedule_keys = {"calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "repeat_unit", "repeat_interval", "repeat_mode"}
+    schedule_keys = {"mode", "calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "repeat_unit", "repeat_interval", "repeat_mode"}
     schedule_changed = bool(schedule_keys & set(raw.keys()))
-    if schedule_changed:
+    if merged["mode"] == "record":
+        due = merged.get("next_due_date")
+        if due is None:
+            raise HTTPException(status_code=422, detail="记录事件需要填写发生日期")
+        if due > today:
+            raise HTTPException(status_code=422, detail="记录日期不能晚于今天")
+        merged["calendar_type"] = "solar"
+        merged["lunar_month"] = None
+        merged["lunar_day"] = None
+        merged["lunar_is_leap"] = False
+        merged["repeat_unit"] = "none"
+        merged["repeat_interval"] = 1
+        merged["repeat_mode"] = "fixed_schedule"
+        merged["lead_days"] = 0
+        merged = normalize_schedule(merged, today=today)
+    elif schedule_changed:
         if merged["calendar_type"] == "lunar":
             changed_lunar = bool({"calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "repeat_unit", "repeat_interval", "repeat_mode"} & set(raw.keys()))
             if changed_lunar or event.calendar_type != "lunar" or "next_due_date" in raw:
                 merged = normalize_schedule(merged, today=today)
         else:
             merged = normalize_schedule(merged, today=today)
-    if "archived" in raw and raw["archived"] is not None:
+    if merged["mode"] == "record":
+        event.archived = False
+    elif "archived" in raw and raw["archived"] is not None:
         event.archived = bool(raw["archived"])
-    for key in ("title", "category_id", "calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "purchased_on", "repeat_unit", "repeat_interval", "repeat_mode", "anchor_month", "anchor_day", "lead_days", "note"):
+    for key in ("title", "category_id", "mode", "calendar_type", "lunar_month", "lunar_day", "lunar_is_leap", "next_due_date", "purchased_on", "repeat_unit", "repeat_interval", "repeat_mode", "anchor_month", "anchor_day", "lead_days", "note"):
         if key in merged:
             setattr(event, key, merged[key])
     if event.title:
@@ -121,6 +155,8 @@ def update_event(db: OrmSession, event: Event, payload: EventUpdate, today: date
 def complete_event(db: OrmSession, event: Event, done_on: date | None = None, note: str = "", today: date | None = None) -> Event:
     if event.deleted_at:
         raise HTTPException(status_code=404, detail="事件不存在")
+    if getattr(event, "mode", "reminder") == "record":
+        raise HTTPException(status_code=422, detail="记录事件无需完成")
     if event.archived:
         raise HTTPException(status_code=409, detail="事件已完成归档")
     done_on = done_on or today or today_local()
@@ -169,7 +205,7 @@ def delete_event(db: OrmSession, event: Event) -> None:
 
 def next_reminder_dates(event: Event, today: date | None = None) -> list[date]:
     today = today or today_local()
-    if event.archived:
+    if event.archived or getattr(event, "mode", "reminder") == "record":
         return []
     due = effective_due_date(event, today)
     if due < today:

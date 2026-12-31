@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session as OrmSession
 
@@ -14,11 +16,12 @@ router = APIRouter(tags=["timeline"], dependencies=[Depends(get_current_user)])
 def timeline(
     q: str | None = Query(default=None),
     category_id: str | None = Query(default=None),
+    mode: Literal["reminder", "record"] | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     db: OrmSession = Depends(get_db),
 ):
-    return list_timeline(db, q=q, category_id=category_id, page=page, page_size=page_size)
+    return list_timeline(db, q=q, category_id=category_id, mode=mode, page=page, page_size=page_size)
 
 
 @router.get("/calendar")

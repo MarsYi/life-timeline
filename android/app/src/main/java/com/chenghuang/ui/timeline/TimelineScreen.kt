@@ -217,7 +217,7 @@ fun TimelineScreen(
 
         when {
             state.loading && state.items.isEmpty() -> LoadingBox(modifier = Modifier.weight(1f))
-            state.items.isEmpty() && state.loaded -> Column(
+            state.items.isEmpty() && state.records.isEmpty() && state.loaded -> Column(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -263,6 +263,34 @@ fun TimelineScreen(
                             onClick = { onOpenEvent(entry.item.id) },
                         )
                         is TimelineAgendaEntry.Holiday -> HolidayAgendaCard(entry.entry)
+                    }
+                }
+                if (state.records.isNotEmpty()) {
+                    item(key = "records_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "往期记录",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = LtInk2,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "共 ${state.records.size} 条",
+                                fontSize = 11.sp,
+                                color = LtMuted,
+                            )
+                        }
+                    }
+                    items(state.records, key = { "record_${it.id}" }) { item ->
+                        RecordCard(
+                            item = item,
+                            coverUrl = repo.coverModel(item.coverThumbUrl),
+                            onClick = { onOpenEvent(item.id) },
+                        )
                     }
                 }
                 item(key = "footer") {
@@ -590,6 +618,68 @@ private fun TimelineCard(item: TimelineItem, coverUrl: Any?, onClick: () -> Unit
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordCard(item: TimelineItem, coverUrl: Any?, onClick: () -> Unit) {
+    val (month, day) = monthDayOf(item.nextDueDate)
+    val visual = categoryVisual(item.categoryName)
+    LtCard(
+        modifier = Modifier.clip(CardShape).clickable(onClick = onClick),
+        padding = PaddingValues(11.dp),
+        color = visual.background,
+        borderColor = visual.border,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                modifier = Modifier.width(36.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("${month.toInt()}月", fontSize = 10.5.sp, color = LtMuted, style = NumericStyle)
+                Text(day, fontSize = 21.sp, fontWeight = FontWeight.Medium, color = LtInk, style = NumericStyle, lineHeight = 24.sp)
+            }
+            Spacer(Modifier.width(6.dp))
+            CategoryEmojiBadge(emoji = visual.emoji, size = 34.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = LtInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (item.categoryName.isNotBlank()) {
+                        SoftChip(item.categoryName, color = visual.accent, bg = Color.White.copy(alpha = 0.72f))
+                    }
+                    StatusPill("recorded")
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "发生日期 ${item.nextDueDate} · ${weekdayOf(item.nextDueDate)}",
+                    fontSize = 11.5.sp,
+                    color = LtInk2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (coverUrl != null) {
+                Spacer(Modifier.width(8.dp))
+                AsyncImage(
+                    model = coverUrl,
+                    contentDescription = "附件缩略图",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LtBg),
+                )
             }
         }
     }

@@ -138,6 +138,69 @@ def test_event_lifecycle(auth_client):
     assert next_due > today and r.json()["archived"] is False
 
 
+def test_record_event_mode(auth_client, monkeypatch):
+    c = auth_client
+    today = today_local()
+    # 记录型事件：只需发生日期，自动忽略重复与提醒字段
+    r = c.post("/api/events", json={
+        "title": "更换净水器滤芯", "category_id": CAR, "mode": "record",
+        "next_due_date": today.isoformat(),
+        "repeat_unit": "year", "lead_days": 30, "calendar_type": "lunar",
+        "lunar_month": 8, "lunar_day": 15,
+    }, headers=CSRF)
+    assert r.status_code == 201, r.text
+    rec = r.json()
+    assert rec["mode"] == "record"
+    assert rec["status"] == "recorded" and rec["days_until"] is None
+    assert rec["repeat_unit"] == "none" and rec["repeat_interval"] == 1
+    assert rec["lead_days"] == 0
+    assert rec["calendar_type"] == "solar" and rec["lunar_month"] is None
+
+    past = (today - timedelta(days=5)).isoformat()
+    r = c.post("/api/events", json={
+        "title": "补牙记录", "category_id": DOC, "mode": "record", "next_due_date": past,
+    }, headers=CSRF)
+    assert r.status_code == 201 and r.json()["next_due_date"] == past
+
+    # 发生日期不能晚于今天
+    r = c.post("/api/events", json={
+        "title": "未来记录", "category_id": DOC, "mode": "record",
+        "next_due_date": (today + timedelta(days=1)).isoformat(),
+    }, headers=CSRF)
+    assert r.status_code == 422
+
+    # 记录型事件不能完成归档
+    assert c.post(f"/api/events/{rec['id']}/complete", json={}, headers=CSRF).status_code == 422
+
+    # 更新保留 mode，且默认事件仍为 reminder
+    r = c.put(f"/api/events/{rec['id']}", json={"note": "型号 RO-400"}, headers=CSRF)
+    assert r.status_code == 200 and r.json()["mode"] == "record" and r.json()["lead_days"] == 0
+    normal = c.post("/api/events", json={
+        "title": "爸爸生日", "category_id": BIRTHDAY, "mode": "reminder",
+        "next_due_date": (today + timedelta(days=3)).isoformat(),
+        "repeat_unit": "year", "lead_days": 7,
+    }, headers=CSRF).json()
+    assert normal["mode"] == "reminder" and normal["lead_days"] == 7
+
+    # 时间线可按模式拆分：默认返回全部，mode 过滤提醒/记录
+    all_items = c.get("/api/timeline?page_size=100").json()["items"]
+    reminder_items = c.get("/api/timeline?mode=reminder&page_size=100").json()["items"]
+    record_items = c.get("/api/timeline?mode=record&page_size=100").json()["items"]
+    assert any(i["id"] == rec["id"] and i["mode"] == "record" for i in all_items)
+    assert all(i["mode"] == "reminder" for i in reminder_items)
+    assert all(i["mode"] == "record" for i in record_items)
+    assert any(i["id"] == rec["id"] for i in record_items)
+
+    # 飞书每日汇总不包含记录型事件
+    sent = []
+    monkeypatch.setattr("app.services.digest.send_webhook", lambda url, payload, secret="": sent.append(payload) or {"code": 0})
+    assert c.put("/api/settings/notify", json={"webhook_url": "https://example.test/hook", "enabled": True}, headers=CSRF).status_code == 200
+    r = c.post("/api/notifications/digest/run", headers=CSRF)
+    assert r.status_code == 200
+    assert "更换净水器滤芯" not in json.dumps(sent, ensure_ascii=False)
+    assert "补牙记录" not in json.dumps(sent, ensure_ascii=False)
+
+
 def test_appliance_purchased_on(auth_client):
     c = auth_client
     today = today_local()
@@ -438,9 +501,10 @@ def test_holiday_import_and_calendar(auth_client):
     c = auth_client
     today = today_local()
     year = today.year
+    second = today - timedelta(days=1) if (today.month == 12 and today.day == 31) else today + timedelta(days=1)
     raw = {"year": year, "days": [
         {"name": "测试节", "date": today.isoformat(), "isOffDay": True},
-        {"name": "测试节", "date": (today + timedelta(days=1)).isoformat(), "isOffDay": True},
+        {"name": "测试节", "date": second.isoformat(), "isOffDay": True},
     ]}
     r = c.post("/api/holidays/import", json={"raw_json": json.dumps(raw, ensure_ascii=False)}, headers=CSRF)
     assert r.status_code == 200, r.text

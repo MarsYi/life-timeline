@@ -16,11 +16,13 @@ fun statusMeta(status: String): StatusMeta = when (status) {
     "later" -> StatusMeta("未到期", 0xFF9AA0A8)
     "completed" -> StatusMeta("已完成", 0xFF12805C)
     "projected" -> StatusMeta("预计", 0xFFC4C7CC)
+    "recorded" -> StatusMeta("已记录", 0xFF12805C)
     else -> StatusMeta("未到期", 0xFF9AA0A8)
 }
 
 fun daysText(status: String, daysUntil: Int?): String {
     if (status == "completed") return "已归档"
+    if (status == "recorded") return "仅记录"
     if (daysUntil == null) return ""
     return when {
         daysUntil == 0 -> "今天"

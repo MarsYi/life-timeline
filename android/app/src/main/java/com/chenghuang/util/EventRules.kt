@@ -331,6 +331,9 @@ object EventRules {
 }
 
 fun TimelineItem.withEffectiveSchedule(today: LocalDate = LocalDate.now()): TimelineItem {
+    if (mode == "record") {
+        return copy(sortDate = nextDueDate, status = "recorded", daysUntil = null, repeatLabel = "仅记录")
+    }
     val due = EventRules.effectiveDueDate(
         nextDueDate = nextDueDate,
         archived = archived,
@@ -353,6 +356,9 @@ fun TimelineItem.withEffectiveSchedule(today: LocalDate = LocalDate.now()): Time
 }
 
 fun EventItem.withEffectiveSchedule(today: LocalDate = LocalDate.now()): EventItem {
+    if (mode == "record") {
+        return copy(status = "recorded", daysUntil = null, repeatLabel = "仅记录")
+    }
     val due = EventRules.effectiveDueDate(
         nextDueDate = nextDueDate,
         archived = archived,

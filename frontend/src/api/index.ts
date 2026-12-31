@@ -68,7 +68,7 @@ export const trashApi = {
 }
 
 export const timelineApi = {
-  list: (params: { q?: string; category_id?: string; page?: number; page_size?: number }) =>
+  list: (params: { q?: string; category_id?: string; mode?: 'reminder' | 'record'; page?: number; page_size?: number }) =>
     http.get<TimelineResponse>('/timeline', { params }).then((r) => r.data),
   calendar: (year: number, month: number) =>
     http.get<CalendarResponse>('/calendar', { params: { year, month } }).then((r) => r.data),

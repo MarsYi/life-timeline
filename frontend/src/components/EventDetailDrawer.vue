@@ -40,6 +40,17 @@ const completeDate = ref<string | null>(todayStr())
 const attachmentInput = ref<HTMLInputElement | null>(null)
 const uploading = ref(false)
 
+const isRecord = computed(() => event.value?.mode === 'record')
+const statusText = computed(() => {
+  if (!event.value) return ''
+  if (isRecord.value) return '已记录'
+  return event.value.archived ? '已完成' : (STATUS_META[event.value.status]?.label || event.value.status)
+})
+const statusClassValue = computed(() => {
+  if (!event.value) return ''
+  if (isRecord.value) return statusClass('recorded')
+  return statusClass(event.value.archived ? 'completed' : event.value.status)
+})
 const attachments = computed(() => event.value?.attachments || [])
 const logs = computed(() => (event.value?.logs ? [...event.value.logs].reverse() : []))
 const isAppliance = computed(() =>
@@ -104,8 +115,8 @@ function deleteEvent() {
   if (!event.value) return
   const target = event.value
   dialog.error({
-    title: '删除事件',
-    content: `确定删除「${target.title}」吗？事件删除后不可恢复${
+    title: isRecord.value ? '删除记录' : '删除事件',
+    content: `确定删除「${target.title}」吗？${isRecord.value ? '记录' : '事件'}删除后不可恢复${
       target.attachment_count
         ? `；其名下的 ${target.attachment_count} 张附件会立即转入「设置 → 附件回收站」，保留 30 天可下载或恢复到其他事件`
         : ''
@@ -187,17 +198,17 @@ async function removeAttachment(attachmentId: string) {
             <div class="min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
                 <h2 class="text-[18px] font-semibold tracking-[-0.015em] text-ink break-all">{{ event.title }}</h2>
-                <span :class="statusClass(event.archived ? 'completed' : event.status)">
-                  {{ event.archived ? '已完成' : STATUS_META[event.status].label }}
+                <span :class="statusClassValue">
+                  {{ statusText }}
                 </span>
               </div>
               <div class="flex items-center gap-2 flex-wrap mt-2">
                 <CategoryBadge :category-id="event.category_id" :name="event.category_name" size="sm" />
-                <span class="text-[12px] text-faint">{{ event.repeat_label }}</span>
+                <span class="text-[12px] text-faint">{{ isRecord ? '仅作记录' : event.repeat_label }}</span>
               </div>
             </div>
             <div class="flex gap-1.5 shrink-0 flex-wrap justify-end">
-              <n-button v-if="!event.archived" size="small" type="primary" @click="openComplete">
+              <n-button v-if="!isRecord && !event.archived" size="small" type="primary" @click="openComplete">
                 <template #icon>
                   <AppIcon name="check" :size="14" />
                 </template>
@@ -215,20 +226,29 @@ async function removeAttachment(attachmentId: string) {
 
           <div class="grid grid-cols-2 gap-3">
             <div class="lt-soft-panel px-4 py-3.5">
-              <div class="lt-eyebrow !text-[10px] mb-2">下次到期</div>
+              <div class="lt-eyebrow !text-[10px] mb-2">{{ isRecord ? '发生日期' : '下次到期' }}</div>
               <div class="lt-num text-[18px] font-medium text-ink leading-none">{{ event.next_due_date }}</div>
-              <div class="text-[12px] mt-2" :style="{ color: STATUS_META[event.status].color }">
+              <div v-if="isRecord" class="text-[12px] mt-2 text-muted">
+                {{ eventSubtitle(event) }} · 仅记录
+              </div>
+              <div v-else class="text-[12px] mt-2" :style="{ color: STATUS_META[event.status].color }">
                 {{ eventSubtitle(event) }} · {{ daysText(event) }}
               </div>
-              <div v-if="event.last_completed_at" class="text-[12px] text-muted mt-1.5">
+              <div v-if="!isRecord && event.last_completed_at" class="text-[12px] text-muted mt-1.5">
                 上次完成 {{ fmtDateTime(event.last_completed_at) }} · 已过
                 <span class="font-medium text-ink">{{ daysSince(event.last_completed_at) }} 天</span>
               </div>
             </div>
             <div class="lt-soft-panel px-4 py-3.5">
-              <div class="lt-eyebrow !text-[10px] mb-2">提醒与重复</div>
-              <div class="text-[13px] text-ink">提前 {{ event.lead_days }} 天提醒</div>
-              <div class="text-[12px] text-faint mt-1.5">{{ event.repeat_label }}</div>
+              <div class="lt-eyebrow !text-[10px] mb-2">{{ isRecord ? '事件类型' : '提醒与重复' }}</div>
+              <template v-if="isRecord">
+                <div class="text-[13px] text-ink">仅作记录</div>
+                <div class="text-[12px] text-faint mt-1.5">不计算到期、不发送提醒</div>
+              </template>
+              <template v-else>
+                <div class="text-[13px] text-ink">提前 {{ event.lead_days }} 天提醒</div>
+                <div class="text-[12px] text-faint mt-1.5">{{ event.repeat_label }}</div>
+              </template>
             </div>
           </div>
 
@@ -267,7 +287,7 @@ async function removeAttachment(attachmentId: string) {
             </div>
           </div>
 
-          <div>
+          <div v-if="!isRecord">
             <div class="lt-section-title mb-3">完成记录</div>
             <div v-if="logs.length" class="space-y-3">
               <div v-for="log in logs" :key="log.id" class="flex gap-3">

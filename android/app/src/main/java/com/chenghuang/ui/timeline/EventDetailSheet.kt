@@ -351,7 +351,12 @@ fun DetailBody(
     onPreview: (Attachment) -> Unit,
     onRemoveAttachment: (Attachment) -> Unit,
 ) {
-    val effectiveStatus = if (ev.archived) "completed" else ev.status
+    val isRecord = ev.mode == "record"
+    val effectiveStatus = when {
+        isRecord -> "recorded"
+        ev.archived -> "completed"
+        else -> ev.status
+    }
     val visual = categoryVisual(ev.categoryName)
 
     Row(verticalAlignment = Alignment.Top) {
@@ -367,8 +372,12 @@ fun DetailBody(
                 Text(ev.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = LtInk, lineHeight = 23.sp)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    eventSubtitle(ev.calendarType, ev.lunarLabel, ev.nextDueDate) +
-                        " · ${weekdayOf(ev.nextDueDate)}",
+                    if (isRecord) {
+                        "发生日期 ${ev.nextDueDate} · ${weekdayOf(ev.nextDueDate)}"
+                    } else {
+                        eventSubtitle(ev.calendarType, ev.lunarLabel, ev.nextDueDate) +
+                            " · ${weekdayOf(ev.nextDueDate)}"
+                    },
                     fontSize = 12.sp,
                     color = LtMuted,
                 )
@@ -415,33 +424,43 @@ fun DetailBody(
                 rotation = -10f,
             )
             Column {
-                InfoRow(
-                    label = "下次到期",
-                    value = "${ev.nextDueDate} · ${weekdayOf(ev.nextDueDate)}",
-                    valueColor = if (ev.archived) LtMuted else statusColor(effectiveStatus),
-                )
-                if (ev.calendarType == "lunar" && !ev.lunarLabel.isNullOrBlank()) {
-                    InfoRow("农历", ev.lunarLabel)
+                if (isRecord) {
+                    InfoRow(
+                        label = "发生日期",
+                        value = "${ev.nextDueDate} · ${weekdayOf(ev.nextDueDate)}",
+                        valueColor = LtInk,
+                    )
+                    InfoRow("事件类型", "仅作记录，不计算到期、不发送提醒")
+                    if (ev.note.isNotBlank()) InfoRow("备注", ev.note)
+                } else {
+                    InfoRow(
+                        label = "下次到期",
+                        value = "${ev.nextDueDate} · ${weekdayOf(ev.nextDueDate)}",
+                        valueColor = if (ev.archived) LtMuted else statusColor(effectiveStatus),
+                    )
+                    if (ev.calendarType == "lunar" && !ev.lunarLabel.isNullOrBlank()) {
+                        InfoRow("农历", ev.lunarLabel)
+                    }
+                    InfoRow(
+                        "重复规则",
+                        ev.repeatLabel.ifBlank { repeatLabelOf(ev.calendarType, ev.repeatUnit, ev.repeatInterval, ev.repeatMode) },
+                    )
+                    InfoRow("提前提醒", "${ev.leadDays} 天")
+                    if (ev.note.isNotBlank()) InfoRow("备注", ev.note)
+                    if (ev.lastCompletedAt != null) {
+                        val since = daysSince(ev.lastCompletedAt)
+                        val suffix = if (since != null) " · 已过 $since 天" else ""
+                        InfoRow("上次完成", fmtDateTime(ev.lastCompletedAt) + suffix)
+                    }
+                    if (ev.archived) InfoRow("状态", "已完成并归档，不再提醒")
                 }
-                InfoRow(
-                    "重复规则",
-                    ev.repeatLabel.ifBlank { repeatLabelOf(ev.calendarType, ev.repeatUnit, ev.repeatInterval, ev.repeatMode) },
-                )
-                InfoRow("提前提醒", "${ev.leadDays} 天")
-                if (ev.note.isNotBlank()) InfoRow("备注", ev.note)
-                if (ev.lastCompletedAt != null) {
-                    val since = daysSince(ev.lastCompletedAt)
-                    val suffix = if (since != null) " · 已过 $since 天" else ""
-                    InfoRow("上次完成", fmtDateTime(ev.lastCompletedAt) + suffix)
-                }
-                if (ev.archived) InfoRow("状态", "已完成并归档，不再提醒")
             }
         }
     }
 
     Spacer(Modifier.height(9.dp))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (!ev.archived) {
+        if (!isRecord && !ev.archived) {
             Button(
                 onClick = onCompleteClick,
                 shape = ControlShape,

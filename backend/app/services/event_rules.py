@@ -49,6 +49,8 @@ def effective_due_date(event, today: date) -> date:
 
 
 def project_event(event, today: date) -> DueProjection:
+    if getattr(event, "mode", "reminder") == "record":
+        return DueProjection("recorded", None, None)
     return classify_due(
         effective_due_date(event, today),
         archived=bool(event.archived),

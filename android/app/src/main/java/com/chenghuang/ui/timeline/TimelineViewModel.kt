@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 
 data class TimelineUiState(
     val items: List<TimelineItem> = emptyList(),
+    val records: List<TimelineItem> = emptyList(),
     val total: Int = 0,
     val page: Int = 1,
     val categories: List<Category> = emptyList(),
@@ -89,9 +90,11 @@ class TimelineViewModel(
         loadJob = viewModelScope.launch {
             try {
                 val res = repo.timeline(snapshot.q, snapshot.categoryId, 1, LifeRepository.PAGE_SIZE)
+                val records = repo.records(snapshot.q, snapshot.categoryId)
                 _state.update {
                     it.copy(
                         items = res.data.items,
+                        records = records,
                         total = res.data.total,
                         page = 1,
                         loading = false,

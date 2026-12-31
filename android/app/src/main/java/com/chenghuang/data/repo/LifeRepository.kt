@@ -267,7 +267,9 @@ class LifeRepository(
             val keyword = q?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
             val cat = categoryId?.trim()?.takeIf { it.isNotEmpty() }
             val filtered = local.events().asSequence()
-                .map { it.item.withEffectiveSchedule(today) }
+                .map { it.item }
+                .filter { it.mode != "record" }
+                .map { it.withEffectiveSchedule(today) }
                 .filter { ev -> cat == null || ev.categoryId == cat }
                 .filter { ev ->
                     keyword == null || listOf(
@@ -290,12 +292,44 @@ class LifeRepository(
         }
     }
 
+    suspend fun records(
+        q: String?,
+        categoryId: String?,
+    ): List<TimelineItem> {
+        ensureReady()
+        return withContext(Dispatchers.IO) {
+            val today = LocalDate.now()
+            val keyword = q?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            val cat = categoryId?.trim()?.takeIf { it.isNotEmpty() }
+            local.events().asSequence()
+                .map { it.item }
+                .filter { it.mode == "record" }
+                .filter { ev -> cat == null || ev.categoryId == cat }
+                .filter { ev ->
+                    keyword == null || listOf(
+                        ev.title,
+                        ev.note,
+                        ev.categoryName,
+                        ev.lunarLabel.orEmpty(),
+                    ).any { it.lowercase().contains(keyword) }
+                }
+                .sortedWith(
+                    compareByDescending<EventItem> { it.nextDueDate }
+                        .thenByDescending { it.createdAt ?: "" },
+                )
+                .map { it.withEffectiveSchedule(today).toTimelineItem() }
+                .toList()
+        }
+    }
+
     suspend fun widgetEvents(): List<TimelineItem> {
         ensureReady()
         return withContext(Dispatchers.IO) {
             val today = LocalDate.now()
             local.events().asSequence()
-                .map { it.item.withEffectiveSchedule(today) }
+                .map { it.item }
+                .filter { it.mode != "record" }
+                .map { it.withEffectiveSchedule(today) }
                 .sortedWith(EVENT_ORDER)
                 .take(PAGE_SIZE)
                 .map { it.toTimelineItem() }
@@ -318,15 +352,17 @@ class LifeRepository(
             val today = LocalDate.now()
             val cats = local.categories()
             val catName = cats.firstOrNull { it.id == payload.categoryId }?.name.orEmpty()
+            val mode = if (payload.mode == "record") "record" else "reminder"
+            val calendarType = if (mode == "record" || payload.calendarType != "lunar") "solar" else "lunar"
             val normalized = EventRules.normalizeSchedule(
-                calendarType = payload.calendarType,
+                calendarType = calendarType,
                 lunarMonth = payload.lunarMonth,
                 lunarDay = payload.lunarDay,
                 lunarIsLeap = payload.lunarIsLeap == true,
-                nextDueDate = payload.nextDueDate,
-                repeatUnit = payload.repeatUnit,
-                repeatInterval = payload.repeatInterval,
-                repeatMode = payload.repeatMode,
+                nextDueDate = if (mode == "record") (payload.nextDueDate ?: today.toString()) else payload.nextDueDate,
+                repeatUnit = if (mode == "record") "none" else payload.repeatUnit,
+                repeatInterval = if (mode == "record") 1 else payload.repeatInterval,
+                repeatMode = if (mode == "record") "fixed_schedule" else payload.repeatMode,
                 today = today,
             )
             val nowIso = nowIso()
@@ -336,7 +372,8 @@ class LifeRepository(
                 title = payload.title.trim(),
                 categoryId = payload.categoryId,
                 categoryName = catName,
-                calendarType = if (payload.calendarType == "lunar") "lunar" else "solar",
+                mode = mode,
+                calendarType = calendarType,
                 lunarMonth = normalized.lunarMonth,
                 lunarDay = normalized.lunarDay,
                 lunarIsLeap = normalized.lunarIsLeap,
@@ -347,15 +384,15 @@ class LifeRepository(
                 repeatUnit = normalized.repeatUnit,
                 repeatInterval = normalized.repeatInterval,
                 repeatMode = normalized.repeatMode,
-                repeatLabel = repeatLabelOf(
-                    if (payload.calendarType == "lunar") "lunar" else "solar",
+                repeatLabel = if (mode == "record") "仅记录" else repeatLabelOf(
+                    calendarType,
                     normalized.repeatUnit,
                     normalized.repeatInterval,
                     normalized.repeatMode,
                 ),
                 anchorMonth = normalized.anchorMonth,
                 anchorDay = normalized.anchorDay,
-                leadDays = payload.leadDays.coerceIn(0, 365),
+                leadDays = if (mode == "record") 0 else payload.leadDays.coerceIn(0, 365),
                 note = payload.note.trim(),
                 archived = false,
                 createdAt = nowIso,
@@ -385,23 +422,25 @@ class LifeRepository(
                 ?: throw ApiException("事件不存在")
             val cats = local.categories()
             val catName = cats.firstOrNull { it.id == payload.categoryId }?.name.orEmpty()
+            val mode = if (payload.mode == "record") "record" else "reminder"
+            val calendarType = if (mode == "record" || payload.calendarType != "lunar") "solar" else "lunar"
             val normalized = EventRules.normalizeSchedule(
-                calendarType = payload.calendarType,
+                calendarType = calendarType,
                 lunarMonth = payload.lunarMonth,
                 lunarDay = payload.lunarDay,
                 lunarIsLeap = payload.lunarIsLeap == true,
-                nextDueDate = payload.nextDueDate,
-                repeatUnit = payload.repeatUnit,
-                repeatInterval = payload.repeatInterval,
-                repeatMode = payload.repeatMode,
+                nextDueDate = if (mode == "record") (payload.nextDueDate ?: today.toString()) else payload.nextDueDate,
+                repeatUnit = if (mode == "record") "none" else payload.repeatUnit,
+                repeatInterval = if (mode == "record") 1 else payload.repeatInterval,
+                repeatMode = if (mode == "record") "fixed_schedule" else payload.repeatMode,
                 today = today,
             )
-            val calendarType = if (payload.calendarType == "lunar") "lunar" else "solar"
             val nowIso = nowIso()
             val updated = stored.item.copy(
                 title = payload.title.trim(),
                 categoryId = payload.categoryId,
                 categoryName = catName,
+                mode = mode,
                 calendarType = calendarType,
                 lunarMonth = normalized.lunarMonth,
                 lunarDay = normalized.lunarDay,
@@ -413,7 +452,7 @@ class LifeRepository(
                 repeatUnit = normalized.repeatUnit,
                 repeatInterval = normalized.repeatInterval,
                 repeatMode = normalized.repeatMode,
-                repeatLabel = repeatLabelOf(
+                repeatLabel = if (mode == "record") "仅记录" else repeatLabelOf(
                     calendarType,
                     normalized.repeatUnit,
                     normalized.repeatInterval,
@@ -421,8 +460,10 @@ class LifeRepository(
                 ),
                 anchorMonth = normalized.anchorMonth,
                 anchorDay = normalized.anchorDay,
-                leadDays = payload.leadDays.coerceIn(0, 365),
+                leadDays = if (mode == "record") 0 else payload.leadDays.coerceIn(0, 365),
                 note = payload.note.trim(),
+                archived = if (mode == "record") false else stored.item.archived,
+                lastCompletedAt = stored.item.lastCompletedAt,
                 updatedAt = nowIso,
             )
             local.upsertEvent(stored.copy(item = updated, dirty = true))
@@ -450,6 +491,7 @@ class LifeRepository(
         return localWrite {
             val stored = local.getEvent(id)?.takeIf { !it.deleted }
                 ?: throw ApiException("事件不存在")
+            if (stored.item.mode == "record") throw ApiException("记录事件无需完成")
             if (stored.item.archived) throw ApiException("事件已完成归档")
             val doneDate = parseDate(doneOn?.takeIf { it.isNotBlank() }) ?: LocalDate.now()
             val nowIso = nowIso()
@@ -1043,6 +1085,7 @@ class LifeRepository(
     private fun toPayload(item: EventItem): EventPayload = EventPayload(
         title = item.title,
         categoryId = item.categoryId,
+        mode = if (item.mode == "record") "record" else "reminder",
         calendarType = item.calendarType,
         lunarMonth = item.lunarMonth,
         lunarDay = item.lunarDay,
@@ -1094,6 +1137,7 @@ private fun EventItem.toTimelineItem(): TimelineItem = TimelineItem(
     sortDate = nextDueDate,
     categoryId = categoryId,
     categoryName = categoryName,
+    mode = mode,
     calendarType = calendarType,
     lunarLabel = lunarLabel,
     nextDueDate = nextDueDate,

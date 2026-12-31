@@ -33,7 +33,7 @@ object ReminderPlanner {
         var nextTrigger: Long? = null
 
         for (event in events) {
-            if (event.archived) continue
+            if (event.archived || event.mode == "record") continue
             val effective = parseDate(
                 EventRules.effectiveDueDate(
                     nextDueDate = event.nextDueDate,

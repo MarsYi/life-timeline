@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 RepeatUnit = Literal["none", "day", "month", "year"]
 RepeatMode = Literal["fixed_schedule", "after_completion"]
 CalendarType = Literal["solar", "lunar"]
+EventMode = Literal["reminder", "record"]
 
 
 class LoginIn(BaseModel):
@@ -33,6 +34,7 @@ class CategoryUpdate(BaseModel):
 class EventBase(BaseModel):
     title: str = Field(min_length=1, max_length=191)
     category_id: str
+    mode: EventMode = "reminder"
     calendar_type: CalendarType = "solar"
     lunar_month: int | None = Field(default=None, ge=1, le=12)
     lunar_day: int | None = Field(default=None, ge=1, le=30)
@@ -53,6 +55,7 @@ class EventCreate(EventBase):
 class EventUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=191)
     category_id: str | None = None
+    mode: EventMode | None = None
     calendar_type: CalendarType | None = None
     lunar_month: int | None = Field(default=None, ge=1, le=12)
     lunar_day: int | None = Field(default=None, ge=1, le=30)
