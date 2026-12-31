@@ -102,6 +102,7 @@ fun TimelineScreen(
     onSync: () -> Unit,
     onOpenEvent: (String) -> Unit,
     onCreateEvent: () -> Unit,
+    onAiRecord: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -137,6 +138,17 @@ fun TimelineScreen(
                         modifier = Modifier.padding(end = 4.dp),
                     )
                 }
+                Text(
+                    text = "AI 记录",
+                    fontSize = 12.sp,
+                    color = LtAccent,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(LtAccentSoft)
+                        .clickable(onClick = onAiRecord)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
                 IconButton(
                     onClick = onSync,
                     enabled = !syncing,

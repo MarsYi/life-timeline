@@ -241,6 +241,9 @@ fun SettingsScreen(
                 ) { Text("通知设置", fontSize = 13.sp) }
             }
 
+            // AI 一键记录
+            AiConfigCard(state = state, vm = vm)
+
             // 应用更新
             LtCard {
                 SectionTitle("应用更新")
@@ -332,6 +335,82 @@ private fun openNotificationSettings(context: Context) {
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }
+    }
+}
+
+@Composable
+private fun AiConfigCard(state: SettingsUiState, vm: SettingsViewModel) {
+    LtCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("AI 一键记录")
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (state.aiConfigured) "已配置" else "未配置",
+                fontSize = 11.sp,
+                color = if (state.aiConfigured) LtAccent else LtMuted,
+                modifier = Modifier
+                    .background(if (state.aiConfigured) LtAccentSoft else LtLine.copy(alpha = 0.35f), ControlShape)
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            "配置任意 OpenAI 兼容接口（自建中转、DeepSeek、OpenRouter 等），即可在时间线点击「AI 记录」，用一句话自动识别并填入表单。",
+            fontSize = 11.5.sp,
+            color = LtFaint,
+            lineHeight = 16.sp,
+        )
+        Spacer(Modifier.height(9.dp))
+        Text("Base URL", fontSize = 11.5.sp, color = LtMuted)
+        Spacer(Modifier.height(4.dp))
+        CompactTextField(
+            value = state.aiBaseUrl,
+            onValueChange = vm::onAiBaseUrlChange,
+            placeholder = "https://api.example.com/v1",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            height = 42,
+        )
+        Spacer(Modifier.height(7.dp))
+        Text("模型名称", fontSize = 11.5.sp, color = LtMuted)
+        Spacer(Modifier.height(4.dp))
+        CompactTextField(
+            value = state.aiModel,
+            onValueChange = vm::onAiModelChange,
+            placeholder = "例如 deepseek-chat / gpt-4o-mini",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            height = 42,
+        )
+        Spacer(Modifier.height(7.dp))
+        Text("API Key", fontSize = 11.5.sp, color = LtMuted)
+        Spacer(Modifier.height(4.dp))
+        CompactTextField(
+            value = state.aiApiKey,
+            onValueChange = vm::onAiApiKeyChange,
+            placeholder = "sk-...",
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+            height = 42,
+        )
+        Spacer(Modifier.height(9.dp))
+        Button(
+            onClick = vm::saveAiConfig,
+            shape = ControlShape,
+            colors = ButtonDefaults.buttonColors(containerColor = LtAccent, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(40.dp),
+        ) {
+            Text("保存 AI 配置", fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "接口地址会自动补全 /chat/completions；若已填写完整路径则保持不变。API Key 仅保存在本机，不会上传到同步服务器。",
+            fontSize = 11.sp,
+            color = LtFaint,
+            lineHeight = 15.sp,
+        )
     }
 }
 

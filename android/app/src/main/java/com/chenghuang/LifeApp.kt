@@ -9,12 +9,15 @@ import coil3.request.crossfade
 import com.chenghuang.data.cache.CacheStore
 import com.chenghuang.data.local.LocalStore
 import com.chenghuang.data.prefs.AppPrefs
+import com.chenghuang.data.remote.AiRecordClient
 import com.chenghuang.data.remote.PersistentCookieJar
 import com.chenghuang.data.remote.buildOkHttpClient
 import com.chenghuang.data.repo.LifeRepository
 import com.chenghuang.util.Notifications
 import com.chenghuang.util.ReminderScheduler
 import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
     private val app = context.applicationContext
@@ -28,6 +31,12 @@ class AppContainer(context: Context) {
     val prefs = AppPrefs(app)
     val cookieJar = PersistentCookieJar(app)
     val okHttpClient = buildOkHttpClient(app, cookieJar)
+    private val aiOkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(90, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+    val aiRecordClient = AiRecordClient(aiOkHttpClient, json, prefs)
     val cacheStore = CacheStore(app)
     val localStore = LocalStore(app, json)
     val repository = LifeRepository(

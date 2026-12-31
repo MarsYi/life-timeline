@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.chenghuang.data.model.AiEventDraft
 import com.chenghuang.ui.components.AttachmentCell
 import com.chenghuang.ui.components.CompactTextField
 import com.chenghuang.ui.components.ConfirmDialog
@@ -97,6 +98,7 @@ import java.io.File
 fun EventFormScreen(
     eventId: String?,
     prefillDate: String?,
+    prefill: AiEventDraft? = null,
     sessionKey: Long,
     instanceKey: Int,
     onDismiss: () -> Unit,
@@ -113,7 +115,9 @@ fun EventFormScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var pendingRemoveAttachmentId by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(eventId, prefillDate, instanceKey) { vm.start(eventId, prefillDate, force = true) }
+    LaunchedEffect(eventId, prefillDate, prefill, instanceKey) {
+        vm.start(eventId, prefillDate, prefill = prefill, force = true)
+    }
     BackHandler(enabled = !state.saving) { onDismiss() }
 
     val picker = rememberImagePicker { uris ->
@@ -169,10 +173,23 @@ fun EventFormScreen(
                         ErrorBanner(
                             text = err,
                             onRetry = if (state.categories.isEmpty()) {
-                                { vm.start(eventId, prefillDate, force = true) }
+                                { vm.start(eventId, prefillDate, prefill = prefill, force = true) }
                             } else {
                                 null
                             },
+                        )
+                    }
+
+                    if (prefill != null && eventId == null) {
+                        Text(
+                            text = "AI 已识别并填入以下内容，请确认或修改后保存。",
+                            fontSize = 12.sp,
+                            color = LtAccent,
+                            lineHeight = 17.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(LtAccent.copy(alpha = 0.08f), ControlShape)
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                         )
                     }
 

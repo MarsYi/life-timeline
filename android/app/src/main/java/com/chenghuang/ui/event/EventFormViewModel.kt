@@ -2,6 +2,7 @@ package com.chenghuang.ui.event
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.chenghuang.data.model.AiEventDraft
 import com.chenghuang.data.model.Attachment
 import com.chenghuang.data.model.Category
 import com.chenghuang.data.model.EventPayload
@@ -46,7 +47,7 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
     val state: StateFlow<EventFormUiState> = _state.asStateFlow()
     private var started = false
 
-    fun start(eventId: String?, prefillDate: String?, force: Boolean = false) {
+    fun start(eventId: String?, prefillDate: String?, prefill: AiEventDraft? = null, force: Boolean = false) {
         if (started && !force) return
         started = true
         _state.value = EventFormUiState(loading = true)
@@ -79,6 +80,48 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
                     }
                 } catch (e: ApiException) {
                     _state.update { it.copy(loading = false, loaded = true, error = e.userMessage) }
+                }
+            } else if (prefill != null) {
+                val today = todayStr()
+                val mode = if (prefill.mode == "record") "record" else "reminder"
+                val rawDate = prefill.date.ifBlank { prefillDate ?: today }
+                val parsedDate = parseDate(rawDate)
+                val date = if (mode == "record") {
+                    val d = parsedDate ?: java.time.LocalDate.now()
+                    if (d > java.time.LocalDate.now()) today else d.toString()
+                } else {
+                    parsedDate?.toString() ?: today
+                }
+                val categoryId = prefill.categoryId?.takeIf { id -> categories.any { it.id == id } }
+                    ?: categories.firstOrNull()?.id
+                val repeatUnit = if (mode == "record") {
+                    "none"
+                } else {
+                    prefill.repeatUnit.takeIf { it in setOf("none", "day", "month", "year") } ?: "none"
+                }
+                val repeatInterval = if (repeatUnit == "none") 1 else prefill.repeatInterval.coerceIn(1, 999)
+                val repeatMode = if (mode == "record" || repeatUnit == "none") {
+                    "fixed_schedule"
+                } else {
+                    prefill.repeatMode.takeIf { it in setOf("fixed_schedule", "after_completion") } ?: "fixed_schedule"
+                }
+                _state.update {
+                    it.copy(
+                        categories = categories,
+                        title = prefill.title.trim(),
+                        categoryId = categoryId,
+                        mode = mode,
+                        leadDays = (if (mode == "record") 0 else prefill.leadDays.coerceIn(0, 365)).toString(),
+                        calendarType = "solar",
+                        nextDueDate = date,
+                        repeatUnit = repeatUnit,
+                        repeatInterval = repeatInterval,
+                        repeatMode = repeatMode,
+                        note = prefill.note,
+                        loading = false,
+                        loaded = true,
+                        error = if (categories.isEmpty()) "无法加载分类，请稍后重试" else null,
+                    )
                 }
             } else {
                 val lead = runCatching { repo.defaultLeadDays() }.getOrDefault(7)
@@ -207,7 +250,7 @@ class EventFormViewModel(private val repo: LifeRepository) : ViewModel() {
         if (s.saving) return
         val title = s.title.trim()
         if (title.isEmpty()) {
-            _state.update { it.copy(error = "请填写事件标题") }
+            _state.update { it.copy(error = if (s.mode == "record") "请填写记录标题" else "请填写事件标题") }
             return
         }
         val categoryId = s.categoryId
