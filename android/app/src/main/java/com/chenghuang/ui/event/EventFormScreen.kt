@@ -209,13 +209,21 @@ fun EventFormScreen(
                                     lineHeight = 16.sp,
                                 )
                             }
+                            val elapsedMs = state.aiElapsedMs
                             if (state.aiFilled) {
                                 Spacer(Modifier.height(5.dp))
+                                val cost = elapsedMs?.let { "（耗时 ${formatAiElapsed(it)}）" }.orEmpty()
                                 Text(
-                                    text = "已识别并填入下方表单，请确认事件类型、农历/公历及日期后保存。",
+                                    text = "AI 已识别并填入下方表单$cost，请确认事件类型、农历/公历及日期后保存。",
                                     fontSize = 11.5.sp,
                                     color = LtAccent,
                                     lineHeight = 16.sp,
+                                )
+                            } else if (!state.aiError.isNullOrBlank() && elapsedMs != null) {
+                                Text(
+                                    text = "耗时 ${formatAiElapsed(elapsedMs)}",
+                                    fontSize = 11.sp,
+                                    color = LtFaint,
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
@@ -635,6 +643,12 @@ private fun ExistingAttachmentsGrid(
             }
         }
     }
+}
+
+private fun formatAiElapsed(ms: Long): String {
+    if (ms < 1000) return "${ms} 毫秒"
+    val tenths = ms / 100
+    return "${tenths / 10}.${tenths % 10} 秒"
 }
 
 @Composable

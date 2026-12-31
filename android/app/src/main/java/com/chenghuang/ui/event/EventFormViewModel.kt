@@ -44,6 +44,7 @@ data class EventFormUiState(
     val removingAttachmentId: String? = null,
     val aiInput: String = "",
     val aiLoading: Boolean = false,
+    val aiElapsedMs: Long? = null,
     val aiError: String? = null,
     val aiFilled: Boolean = false,
     val error: String? = null,
@@ -122,20 +123,31 @@ class EventFormViewModel(
             _state.update { it.copy(aiError = "请先在设置中配置 AI 接口（Base URL、API Key、模型）") }
             return
         }
-        _state.update { it.copy(aiLoading = true, aiError = null, aiFilled = false, error = null) }
+        _state.update { it.copy(aiLoading = true, aiElapsedMs = null, aiError = null, aiFilled = false, error = null) }
         viewModelScope.launch {
+            val startedAt = System.nanoTime()
+            var elapsedMs = 0L
             try {
                 val categories = _state.value.categories.ifEmpty {
                     runCatching { repo.categories().data }.getOrDefault(emptyList())
                 }
                 val draft = aiClient.parse(text, categories)
-                _state.update { current -> applyAiDraft(current, draft, categories) }
+                elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+                _state.update { current -> applyAiDraft(current, draft, categories, elapsedMs) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AiException) {
-                _state.update { it.copy(aiLoading = false, aiError = e.userMessage) }
+                elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+                _state.update { it.copy(aiLoading = false, aiElapsedMs = elapsedMs, aiError = e.userMessage) }
             } catch (e: Throwable) {
-                _state.update { it.copy(aiLoading = false, aiError = e.message ?: "AI 解析失败，请重试") }
+                elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+                _state.update {
+                    it.copy(
+                        aiLoading = false,
+                        aiElapsedMs = elapsedMs,
+                        aiError = e.message ?: "AI 解析失败，请重试",
+                    )
+                }
             }
         }
     }
@@ -144,6 +156,7 @@ class EventFormViewModel(
         current: EventFormUiState,
         draft: AiEventDraft,
         categories: List<Category>,
+        elapsedMs: Long,
     ): EventFormUiState {
         val today = todayStr()
         val now = java.time.LocalDate.now()
@@ -185,6 +198,7 @@ class EventFormViewModel(
             repeatMode = repeatMode,
             note = draft.note,
             aiLoading = false,
+            aiElapsedMs = elapsedMs,
             aiError = null,
             aiFilled = true,
             error = null,
